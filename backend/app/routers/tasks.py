@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Task, TaskStatus, utc_now
 from ..schemas import TaskCreate, TaskResponse, TaskUpdate
-from ..services.growth_tracking import ensure_task_context, record_unknown_completion, retract_latest_completion
+from ..services.growth_tracking import ensure_task_context, record_unknown_completion, retract_latest_completion, stop_task_timers
 from ..services.planning_state import bump_revision, planning_transaction
 from ..services.task_hierarchy import inherit_context, serialize_tasks, validate_task_change
 
@@ -58,6 +58,8 @@ def update_task(task_id: int, payload: TaskUpdate, db: Session = Depends(get_db)
             record_unknown_completion(db, task)
         elif previous_status == TaskStatus.done and task.status in (TaskStatus.todo, TaskStatus.cancelled):
             retract_latest_completion(db, task.id)
+        if task.status != TaskStatus.todo:
+            stop_task_timers(db, task.id)
         task.updated_at = max(utc_now(), task.updated_at + timedelta(microseconds=1))
         # Every successful PATCH, including {} or unchanged values, bumps once.
         bump_revision(db)

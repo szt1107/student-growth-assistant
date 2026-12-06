@@ -73,9 +73,9 @@ export default function LoginPage({ registration = false }) {
 
   return <div className="login-page">
     <header className="login-header">
-      <div className="login-brand" aria-label="生长，大学生成长助手">
+      <div className="login-brand" aria-label="生长，学生成长助手">
         <span className="login-brand-name">生长</span>
-        <span className="login-brand-caption">大学生成长助手</span>
+        <span className="login-brand-caption">学生成长助手</span>
       </div>
       <a className="login-workspace-link" href="/">进入本地工作区<ArrowUpRight aria-hidden="true" /></a>
     </header>

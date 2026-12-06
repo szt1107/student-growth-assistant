@@ -65,7 +65,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { readFile } from 'node:fs/promises'
 import { transformWithEsbuild } from 'vite'
 
-const {ConversationRow,menuPosition}=await loadJsx(new URL('../src/components/ConversationMenu.jsx',import.meta.url))
+const {ConversationRow}=await loadJsx(new URL('../src/codex/ConversationActions.jsx',import.meta.url))
 
 test('query results produce one truthful notice, preserving distinct errors and questions',()=>{
   assert.deepEqual(toolNotices([{tool:'tasks'},{tool:'calendar'},{tool:'tasks'}]),['已查询：任务、日程。'])
@@ -102,16 +102,6 @@ test('selection and menu expansion remain separate presentation states',()=>{
   const html=renderToStaticMarkup(React.createElement(ConversationRow,{row:{id:7,title:'未选中'},selected:false,expanded:true,onOpen:()=>{},onMenu:()=>{}}))
   assert.ok(html.includes('aria-expanded="true"'));assert.ok(!html.includes('aria-current='));assert.ok(!html.includes('data-selected='))
 })
-test('conversation menu flips above a bottom row and stays inside narrow viewports',()=>{
-  const value=menuPosition({top:730,bottom:766,right:220},{width:248,height:180},{width:1280,height:800})
-  assert.equal(value.top,544);assert.equal(value.left,8)
-  const mobile=menuPosition({top:810,bottom:844,right:390},{width:248,height:900},{width:390,height:844})
-  assert.equal(mobile.top,8);assert.equal(mobile.left,134);assert.equal(mobile.maxHeight,828)
-})
-test('menu beside a top row remains below without extending past the right edge',()=>{
-  assert.deepEqual(menuPosition({top:20,bottom:56,right:1438},{width:248,height:180},{width:1440,height:900}),{left:1184,top:62,maxHeight:884})
-})
-
 test('secretary uses real memory versions, explicit summary requests and stable retry identifiers',async context=>{
   const calls=[];context.mock.method(globalThis,'fetch',async(url,options)=>{calls.push({url:new URL(url),...options});return new Response('{}')})
   await getMemories({status:'suggested',q:'100% 学习',offset:25});await getMemory(3)

@@ -115,7 +115,8 @@ def read(db, name, args):
     # read feedback directly to keep this tool genuinely read-only.
     from ..models import TaskFeedback
     rows=db.scalars(select(TaskFeedback).where(TaskFeedback.task_id==task.id).order_by(TaskFeedback.id.desc()).offset(values.offset).limit(values.limit+1)).all()
-    timer=db.scalar(select(TaskWorkSession).where(TaskWorkSession.task_id==task.id).order_by(TaskWorkSession.id.desc()).limit(1))
+    timer=db.scalar(select(TaskWorkSession).where(TaskWorkSession.task_id==task.id)
+        .order_by(TaskWorkSession.status.in_(['running', 'paused']).desc(), TaskWorkSession.id.desc()).limit(1))
     return {'task':{'id':task.id,'title':task.title,'status':task.status.value,'remaining_minutes':task.duration_minutes},
         'feedback':{'entries':[{'id':r.id,'outcome':r.outcome,'actual_minutes':r.actual_minutes,
             'remaining_minutes':r.remaining_minutes,'reason':r.reason,'occurred_at':r.occurred_at,

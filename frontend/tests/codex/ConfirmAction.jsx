@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
-import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogTrigger, AlertDialogCancel } from './alert-dialog.jsx'
-import { Button } from './button.jsx'
-import { Alert } from './alert.jsx'
+import { AlertDialog, AlertDialogContent, AlertDialogTitle, AlertDialogDescription, AlertDialogTrigger, AlertDialogCancel } from '../../src/codex/ui/alert-dialog.jsx'
+import { Button } from '../../src/codex/ui/button.jsx'
+import { Alert } from '../../src/codex/ui/alert.jsx'
 
 export function ConfirmAction({ trigger, title, description, onConfirm, busy = false, destructive = false }) {
   const [open, setOpen] = useState(false), [pending, setPending] = useState(false), [error, setError] = useState('')

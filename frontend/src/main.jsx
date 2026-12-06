@@ -4,7 +4,7 @@ import App from './App.jsx'
 import LoginPage from './pages/LoginPage.jsx'
 import AccountGate from './components/AccountGate.jsx'
 import './codex/theme.css'
-import './beautify.css'
+import './appearance.css'
 import { ConfirmationProvider } from './codex/ui/confirmation-provider.jsx'
 
 const registrationPage = /^\/register\/?$/.test(window.location.pathname)

@@ -5,6 +5,7 @@ import sqlite3
 import sys
 from pathlib import Path
 from datetime import datetime
+from uuid import uuid4
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'backend'))
@@ -19,14 +20,18 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source',type=Path,required=True)
     parser.add_argument('--apply',action='store_true')
+    parser.add_argument('--database', type=Path, help='Explicit target workspace SQLite file for --apply')
     args=parser.parse_args()
+    if args.apply and args.database is None:
+        parser.error('--apply requires --database pointing to the intended account workspace')
     source=json.loads(args.source.read_text(encoding='utf-8-sig'))
     rows,warnings=expand_source(source)
     report=dict(mode='apply' if args.apply else 'preview',count=len(rows),warnings=warnings,first=min(r['date'] for r in rows),last=max(r['date'] for r in rows))
     if args.apply:
-        target=ROOT/'backend'/'data'/'app.db'
+        target=args.database.resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
         if target.exists():
-            backup=ROOT/'scripts'/'.runtime'/f'normal-before-import-{datetime.now():%Y%m%d%H%M%S}.db'
+            backup=ROOT/'scripts'/'.runtime'/f'normal-before-import-{datetime.now():%Y%m%d%H%M%S}-{uuid4().hex}.db'
             backup.parent.mkdir(exist_ok=True)
             with sqlite3.connect(target) as a,sqlite3.connect(backup) as b:a.backup(b)
         engine=create_sqlite_engine(f'sqlite:///{target.as_posix()}');upgrade_database(engine)

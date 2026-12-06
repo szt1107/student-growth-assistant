@@ -15,9 +15,8 @@
 | 档案、复盘分区 | Tabs / TabsList / TabsTrigger；原面板挂载与恢复逻辑保留 |
 | 日历查看/编辑 | Dialog，提交中不能关闭，失败保留字段 |
 | 丢弃编辑、读取远端版本、移除记忆、导入确认 | ConfirmationProvider / AlertDialog |
-| 需要等待操作结束的独立确认 | ConfirmAction，锁定重复提交 |
 
-Tooltip 用于两侧的图标按钮；Card、Separator、Skeleton 提供基础实现。复盘图表沿用原 SVG 与统计定义，日程主页面和右侧日历共用 DayFlowWorkspace，分别保留日期和视图状态。
+Tooltip 用于两侧的图标按钮。未使用的 Card、Separator、Skeleton 和旧会话菜单已移除；仅供验收的 ConfirmAction 位于 frontend/tests/codex/。复盘图表使用 Recharts，统计口径由后端统一计算；日程主页面和右侧日历共用 DayFlowWorkspace，分别保留日期和视图状态。
 
 主题入口：../theme.css。旧 styles.css、compact.css、chatgpt.css 通过 legacy CSS layer 导入；规划/统计和自有 DayFlow 样式也在 legacy layer 内。calendar-surface.css 对 DayFlow 的无层级库样式作局部覆盖，移除重复月历并适配容器高度。没有引入全站 Tailwind preflight。语义颜色在 :root 定义，Portal 可以直接继承。文本输入、文本域与选择框使用 16px 圆角、1px 边框，聚焦时切换到原主绿色；复选框保留键盘焦点提示。
 
@@ -27,4 +26,4 @@ Tooltip 用于两侧的图标按钮；Card、Separator、Skeleton 提供基础�
 
 工作台布局见 ../layout.css：时间与侧栏按钮使用单个共用顶部工具栏，日历根据实际容器宽度切换一行/两行布局。顶栏使用真实当前时刻，ClockBadge 保留 +08:00 的时间含义，隐藏演示/时区文案，时间计算仍使用 Asia/Shanghai。已有消息的聊天布局见 ../chat-layout.css。
 
-测试：node --test frontend/tests/codex/ui-controls.test.js；完整浏览器脚本位于项目 codex/shadcn-ui-browser.cjs。测试专用 harness 位于 frontend/codex/ui-harness.html，不作为生产入口构建。
+测试：node --test frontend/tests/codex/ui-controls.test.js。测试专用 harness 位于 frontend/codex/ui-harness.html，不作为生产入口构建。

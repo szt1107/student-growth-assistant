@@ -1,5 +1,5 @@
 ﻿$ErrorActionPreference = 'Stop'
-$stateFile = Join-Path $PSScriptRoot 'scripts/.runtime/beauty-processes.json'
+$stateFile = Join-Path $PSScriptRoot 'scripts/.runtime/app-processes.json'
 if (!(Test-Path -LiteralPath $stateFile)) { Write-Output '没有本启动器记录的服务。'; return }
 $entries = Get-Content -LiteralPath $stateFile -Raw -Encoding UTF8 | ConvertFrom-Json
 foreach ($entry in $entries) {
@@ -13,4 +13,4 @@ foreach ($entry in $entries) {
     if ($LASTEXITCODE -ne 0) { throw "无法停止已验证的进程树 $($process.Id)。" }
 }
 Remove-Item -LiteralPath $stateFile
-Write-Output '美化版服务已停止，数据库与原项目保留。'
+Write-Output 'v3.0 服务已停止，数据库保留。'

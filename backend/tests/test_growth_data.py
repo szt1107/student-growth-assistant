@@ -5,6 +5,91 @@ from fastapi.testclient import TestClient
 from app.services.assistant_clock import assistant_now
 
 
+def test_snapshot_preserves_callers_existing_transaction(client, test_engine):
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+    from app.models import Task
+    from app.services.growth_data import build_snapshot
+
+    created = client.post('/api/tasks', json={'title': '原始任务', 'duration_minutes': 30,
+        'deadline': (assistant_now()+timedelta(days=2)).isoformat()}).json()
+    with Session(test_engine) as db:
+        db.execute(text('BEGIN IMMEDIATE'))
+        db.get(Task, created['id']).title = '事务内修改'
+        db.flush()
+        snapshot = build_snapshot(db)
+        assert snapshot['tables']['tasks'][0]['title'] == '事务内修改'
+        assert db.connection().connection.driver_connection.in_transaction
+        db.rollback()
+    assert client.get('/api/tasks').json()[0]['title'] == '原始任务'
+
+
+def test_snapshot_revision_comes_from_same_rows_not_a_preloaded_orm_object(client, test_engine):
+    from sqlalchemy.orm import Session
+    from app.models import PlanningState
+    from app.services.growth_data import build_snapshot
+
+    client.post('/api/tasks', json={'title': 'first', 'duration_minutes': 30,
+        'deadline': (assistant_now()+timedelta(days=2)).isoformat()})
+    with Session(test_engine) as db:
+        cached = db.get(PlanningState, 1)
+        assert cached.revision == 1
+        client.post('/api/tasks', json={'title': 'second', 'duration_minutes': 30,
+            'deadline': (assistant_now()+timedelta(days=2)).isoformat()})
+        snapshot = build_snapshot(db)
+        assert snapshot['tables']['planning_state'][0]['revision'] == 2
+        assert snapshot['revision'] == 2
+
+
+def test_snapshot_does_not_discard_callers_unflushed_edits(client, test_engine):
+    from sqlalchemy.orm import Session
+    from app.models import Task
+    from app.services.growth_data import build_snapshot
+    created = client.post('/api/tasks', json={'title': 'original', 'duration_minutes': 30,
+        'deadline': (assistant_now()+timedelta(days=2)).isoformat()}).json()
+    with Session(test_engine, autoflush=False) as db:
+        task = db.get(Task, created['id'])
+        task.title = 'pending edit'
+        snapshot = build_snapshot(db)
+        assert snapshot['tables']['tasks'][0]['title'] == 'original'
+        assert task in db.dirty
+        db.commit()
+    assert client.get('/api/tasks').json()[0]['title'] == 'pending edit'
+
+
+def test_export_remains_restorable_when_a_task_is_created_between_table_reads(client, test_engine):
+    from sqlalchemy import event
+
+    # WAL lets a real writer commit while a consistent reader is still open.
+    with test_engine.connect() as connection:
+        connection.exec_driver_sql('PRAGMA journal_mode=WAL')
+    task_data = {'title': '快照前的任务', 'duration_minutes': 30,
+                 'deadline': (assistant_now() + timedelta(days=2)).isoformat()}
+    original = client.post('/api/tasks', json=task_data).json()
+    written = []
+
+    def interleave(connection, cursor, statement, parameters, context, executemany):
+        if not written and statement.startswith('SELECT task_growth_contexts.'):
+            written.append(True)
+            response = client.post('/api/tasks', json={**task_data, 'title': '导出期间的新任务'})
+            assert response.status_code == 201, response.text
+            written.append(response.json()['id'])
+
+    event.listen(test_engine, 'before_cursor_execute', interleave)
+    try:
+        exported = client.get('/api/data/export')
+    finally:
+        event.remove(test_engine, 'before_cursor_execute', interleave)
+    assert exported.status_code == 200
+    snapshot = exported.json()
+    assert len(written) == 2
+    assert [row['id'] for row in snapshot['tables']['tasks']] == [original['id']]
+    assert [row['task_id'] for row in snapshot['tables']['task_growth_contexts']] == [original['id']]
+    assert snapshot['revision'] == 1
+    assert len(client.get('/api/tasks').json()) == 2
+    assert client.post('/api/data/import', json=snapshot).status_code == 200
+
+
 def test_export_and_import_restore_growth_data_atomically(client: TestClient) -> None:
     task = client.post("/api/tasks", json={
         "title": "项目复盘",

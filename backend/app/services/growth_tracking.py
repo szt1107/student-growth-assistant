@@ -82,6 +82,21 @@ def _learning_eligible(outcome: str, actual: int | None, context: TaskGrowthCont
     return outcome == "completed" and actual is not None and actual > 0 and context.family_confirmed and bool(context.family.strip())
 
 
+def _feedback_event_id(row, by_id):
+    visited = set()
+    while row.supersedes_id in by_id and row.id not in visited:
+        visited.add(row.id)
+        row = by_id[row.supersedes_id]
+    return row.id
+
+
+def ordered_effective_feedback(rows):
+    """A correction replaces its original event, not a later execution result."""
+    by_id = {row.id: row for row in rows}
+    return sorted((row for row in by_id.values() if row.retracted_at is None),
+                  key=lambda row: (_feedback_event_id(row, by_id), row.id))
+
+
 def feedback_payload(db: Session, task: Task, feedback: TaskFeedback, context=None, total=None) -> dict:
     context = context if context is not None else ensure_task_context(db, task)
     total = _active_actual_minutes(db, task.id) if total is None else total
@@ -91,7 +106,7 @@ def feedback_payload(db: Session, task: Task, feedback: TaskFeedback, context=No
         "outcome": feedback.outcome,
         "actual_minutes": feedback.actual_minutes,
         "cumulative_actual_minutes": total,
-        "remaining_minutes": task.duration_minutes if feedback.outcome == "partial" else None,
+        "remaining_minutes": feedback.remaining_minutes if feedback.outcome == "partial" else None,
         "initial_estimate_minutes": feedback.initial_estimate_minutes,
         "task_status": task.status.value,
         "eligible_for_learning": _learning_eligible(feedback.outcome, total, context),
@@ -141,7 +156,8 @@ def record_feedback(db: Session, task: Task, payload) -> tuple[TaskFeedback, boo
     context.updated_at = utc_now()
 
     goal = db.get(GrowthGoal, context.goal_id) if context.goal_id else None
-    occurred_at = payload.occurred_at or assistant_clock.assistant_now()
+    occurred_at = payload.occurred_at or (previous.occurred_at if previous else assistant_clock.assistant_now())
+    prior_completion = previous.completed_at if previous and previous.outcome == 'completed' and payload.occurred_at is None else None
     feedback = TaskFeedback(
         task_id=task.id,
         client_action_id=payload.client_action_id,
@@ -159,19 +175,28 @@ def record_feedback(db: Session, task: Task, payload) -> tuple[TaskFeedback, boo
         initial_estimate_minutes=context.initial_estimate_minutes,
         goal_id_snapshot=goal.id if goal else None,
         goal_title_snapshot=goal.title if goal else None,
-        completed_at=(payload.completed_at or occurred_at) if payload.outcome == "completed" else None,
+        completed_at=(payload.completed_at or prior_completion or occurred_at) if payload.outcome == "completed" else None,
         occurred_at=occurred_at,
         supersedes_id=payload.corrects_feedback_id,
         created_at=utc_now(),
     )
     db.add(feedback)
 
-    if payload.outcome == "completed":
-        task.status = TaskStatus.done
-    else:
-        task.status = TaskStatus.todo
-        if payload.outcome == "partial":
-            task.duration_minutes = payload.remaining_minutes
+    changes_current_state = True
+    if previous is not None:
+        rows = {row.id: row for row in db.scalars(select(TaskFeedback).where(TaskFeedback.task_id == task.id))}
+        replaced_event = _feedback_event_id(previous, rows)
+        changes_current_state = task.status != TaskStatus.cancelled and not any(
+            row.retracted_at is None and _feedback_event_id(row, rows) > replaced_event for row in rows.values())
+    if changes_current_state:
+        if payload.outcome == "completed":
+            task.status = TaskStatus.done
+        else:
+            task.status = TaskStatus.todo
+            if payload.outcome == "partial":
+                task.duration_minutes = payload.remaining_minutes
+    if task.status != TaskStatus.todo:
+        stop_task_timers(db, task.id)
     task.updated_at = max(utc_now(), task.updated_at + timedelta(microseconds=1))
     db.flush()
     return feedback, True
@@ -206,12 +231,8 @@ def record_unknown_completion(db: Session, task: Task) -> TaskFeedback:
 
 
 def retract_latest_completion(db: Session, task_id: int) -> None:
-    latest = db.scalar(
-        select(TaskFeedback)
-        .where(TaskFeedback.task_id == task_id, TaskFeedback.outcome == "completed", TaskFeedback.retracted_at.is_(None))
-        .order_by(TaskFeedback.id.desc())
-        .limit(1)
-    )
+    rows = db.scalars(select(TaskFeedback).where(TaskFeedback.task_id == task_id)).all()
+    latest = next((row for row in reversed(ordered_effective_feedback(rows)) if row.outcome == 'completed'), None)
     if latest is not None:
         latest.retracted_at = utc_now()
 
@@ -269,3 +290,10 @@ def stop_work_session(session: TaskWorkSession) -> None:
         session.updated_at = utc_now()
     else:
         raise HTTPException(status_code=409, detail="计时器已经结束")
+
+
+def stop_task_timers(db: Session, task_id: int) -> None:
+    """Release terminal-task timers; elapsed time is not execution feedback."""
+    for session in db.scalars(select(TaskWorkSession).where(
+            TaskWorkSession.task_id == task_id, TaskWorkSession.status.in_(['running', 'paused']))):
+        stop_work_session(session)

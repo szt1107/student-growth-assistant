@@ -4,7 +4,7 @@ import '../../src/codex/theme.css'
 import TaskForm from '../../src/components/TaskForm.jsx'
 import CalendarEditor from '../../src/codex/CalendarEditor.jsx'
 import { ConfirmationProvider, useConfirmation } from '../../src/codex/ui/confirmation-provider.jsx'
-import { ConfirmAction } from '../../src/codex/ui/confirm-action.jsx'
+import { ConfirmAction } from './ConfirmAction.jsx'
 import { Button } from '../../src/codex/ui/button.jsx'
 import { ConversationRow } from '../../src/codex/ConversationActions.jsx'
 window.uiChecks = { taskSubmits: [], confirmations: 0, closes: 0 }

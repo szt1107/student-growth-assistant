@@ -17,7 +17,7 @@ from ..services.plan_safety import validate_retained_history
 from ..services.scoped_replanning import guard_content, validate_scope
 from ..services.scheduling_types import SchedulingInputError
 from ..services.growth_profile import record_profile_revision
-from ..services.growth_tracking import ensure_task_context, record_unknown_completion, retract_latest_completion
+from ..services.growth_tracking import ensure_task_context, record_unknown_completion, retract_latest_completion, stop_task_timers
 from ..services.validator import expand_time_rules
 from ..services.planning_window import expand_window_rules
 from ..services.claude_client import AIServiceError
@@ -751,6 +751,7 @@ def confirm(id:int,db:Session=Depends(get_db),expected_version:str|None=None):
                     growth.family=data.get('task_type','other'); growth.family_confirmed=True
                 if previous_status!=TaskStatus.done and t.status==TaskStatus.done: record_unknown_completion(db,t)
                 elif previous_status==TaskStatus.done and t.status in (TaskStatus.todo,TaskStatus.cancelled): retract_latest_completion(db,t.id)
+            if t.status != TaskStatus.todo: stop_task_timers(db,t.id)
             profile=db.get(TaskSchedulingProfile,t.id)
             if not profile: profile=TaskSchedulingProfile(task_id=t.id,settings={}); db.add(profile)
             profile.settings={**(data.get('profile') or {}),'task_type':data.get('task_type','other')}

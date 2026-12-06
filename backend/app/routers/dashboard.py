@@ -1,12 +1,12 @@
 """Page snapshots use bulk queries. Full execution history remains on demand."""
 from datetime import timedelta
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, func
+from sqlalchemy import select, func, case
 from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Task, TaskGrowthContext, TaskFeedback, TaskWorkSession, GrowthWeeklyReview, GrowthInsight, Plan, PlanItem, TaskSchedulingProfile
 from ..services.assistant_clock import assistant_now
-from ..services.growth_tracking import session_payload
+from ..services.growth_tracking import session_payload, ordered_effective_feedback
 from ..services.taxonomy import categories_payload, rules_payload
 from .growth_attention import _duration_advice
 from .goals import list_goals
@@ -19,7 +19,9 @@ def task_snapshot(db):
     tasks=list(db.scalars(select(Task).order_by(Task.id)).all())
     contexts={c.task_id:c for c in db.scalars(select(TaskGrowthContext)).all()}
     sessions={}
-    latest=select(func.max(TaskWorkSession.id).label('id')).group_by(TaskWorkSession.task_id).subquery()
+    latest=select(func.coalesce(
+        func.max(case((TaskWorkSession.status.in_(['running', 'paused']), TaskWorkSession.id))),
+        func.max(TaskWorkSession.id)).label('id')).group_by(TaskWorkSession.task_id).subquery()
     for row in db.scalars(select(TaskWorkSession).join(latest,TaskWorkSession.id==latest.c.id)).all():sessions[row.task_id]=session_payload(row)
     feedbacks=list(db.scalars(select(TaskFeedback).order_by(TaskFeedback.created_at, TaskFeedback.id)).all())
     samples = [row for row in sorted(feedbacks, key=lambda row: row.id, reverse=True)
@@ -31,9 +33,7 @@ def task_snapshot(db):
         schedules.setdefault(item.task_id, []).append(dict(id=item.id, start_at=item.start_at.isoformat(), end_at=item.end_at.isoformat()))
     locked = [profile.task_id for profile in db.scalars(select(TaskSchedulingProfile)).all() if (profile.settings or {}).get('locked')]
     execution = {}
-    for row in feedbacks:
-        if row.retracted_at is not None:
-            continue
+    for row in ordered_effective_feedback(feedbacks):
         progress = execution.setdefault(row.task_id, dict(actual_minutes=0, unknown_time_entries=0, outcome=None))
         progress['actual_minutes'] += row.actual_minutes or 0
         progress['unknown_time_entries'] += row.actual_minutes is None

@@ -143,6 +143,10 @@ def start_work_session(payload: WorkSessionStart, db: Session = Depends(get_db))
             if existing is not None:
                 result = session_payload(existing)
             else:
+                if db.scalar(select(TaskWorkSession.id).where(
+                        TaskWorkSession.task_id == task.id,
+                        TaskWorkSession.status.in_(['running', 'paused']))):
+                    raise HTTPException(status_code=409, detail='本任务已有活动计时，请先继续或结束原计时')
                 context = ensure_task_context(db, task)
                 session = TaskWorkSession(
                     task_id=task.id,
@@ -181,6 +185,8 @@ def _change_session(session_id: int, operation: str, db: Session) -> dict:
             session = db.get(TaskWorkSession, session_id)
             if session is None:
                 raise HTTPException(status_code=404, detail="计时记录不存在")
+            if operation == 'resume' and db.get(Task, session.task_id).status.value != 'todo':
+                raise HTTPException(status_code=409, detail='仅待完成任务可以继续计时；已有计时仍可结束')
             if operation == "pause":
                 pause_work_session(session)
             elif operation == "resume":

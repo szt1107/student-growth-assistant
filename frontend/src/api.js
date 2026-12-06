@@ -1,6 +1,7 @@
 import { localizedError } from './localization.js'
 
-const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
+const API_BASE_URL = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '')
+const apiUrl = path => `${API_BASE_URL || globalThis.location?.origin || 'http://127.0.0.1:8000'}${path}`
 let accountIdentity = null
 export const setAccountIdentity = id => { accountIdentity = id }
 
@@ -39,7 +40,7 @@ async function request(path, options = {}, timeoutMs = 15000) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, {
+    const response = await fetch(apiUrl(path), {
       ...options,
       credentials: 'include',
       signal: controller.signal,
@@ -210,7 +211,7 @@ async function speechRequest(path, options) {
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal
   const timer = setTimeout(() => controller.abort(), 135000)
   try {
-    const response = await fetch(`${API_BASE_URL}${path}`, { ...options, credentials: 'include', signal,
+    const response = await fetch(apiUrl(path), { ...options, credentials: 'include', signal,
       headers: { ...options.headers, ...(accountIdentity ? { 'X-Account-Id': accountIdentity } : {}) } })
     const body = await response.json()
     if (!response.ok) {
@@ -221,5 +222,5 @@ async function speechRequest(path, options) {
   } finally { clearTimeout(timer) }
 }
 export function speechRealtimeUrl() {
-  return API_BASE_URL.replace(/^http/, 'ws') + '/api/speech/realtime'
+  return apiUrl('/api/speech/realtime').replace(/^http/, 'ws')
 }

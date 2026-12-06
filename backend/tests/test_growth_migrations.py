@@ -13,6 +13,26 @@ from app.services.growth_data import create_daily_backup, create_sqlite_backup, 
 from app.services.growth_migrations import apply_growth_migrations
 
 
+@pytest.mark.skipif(__import__('os').name != 'nt', reason='Windows filesystem path boundary')
+def test_forced_backup_remains_readable_with_a_long_windows_target(test_engine, tmp_path, monkeypatch):
+    from app.services import growth_data
+
+    Base.metadata.create_all(test_engine)
+    # The directory and temporary name fit MAX_PATH; the old forced filename
+    # crosses it. Check the real filesystem, not a mocked rename operation.
+    folder = tmp_path / 'backups'
+    while len(str(folder)) < 210:
+        folder = folder / 'nested-backup'
+    monkeypatch.setattr(growth_data, '_backup_dir', lambda engine: folder)
+    result = create_sqlite_backup(test_engine, force=True)
+    assert result.is_file()
+    connection = sqlite3.connect(result)
+    try:
+        assert connection.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+    finally:
+        connection.close()
+
+
 def test_existing_task_database_gets_growth_context_without_losing_tasks() -> None:
     directory = Path(__file__).resolve().parents[2] / "scripts" / ".runtime" / f"migration-test-{uuid4().hex}"
     directory.mkdir(parents=True)
@@ -69,7 +89,10 @@ def test_daily_backup_is_idempotent_and_retains_five_integrity_checked_copies(te
         backups = list_sqlite_backups(test_engine)
         assert len(backups) == 5
     finally:
-        shutil.rmtree(directory)
+        from app.services.growth_data import _filesystem_path
+        runtime = Path(__file__).resolve().parents[2] / 'scripts' / '.runtime'
+        assert directory.resolve().is_relative_to(runtime.resolve())
+        shutil.rmtree(_filesystem_path(directory))
 
 
 def test_forced_backups_do_not_overwrite_when_wall_clock_repeats(test_engine, tmp_path, monkeypatch):

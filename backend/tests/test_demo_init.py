@@ -9,6 +9,34 @@ from app.models import Task,Plan,TimeRule,TaskFeedback,TaskGrowthContext,TaskSta
 from app.database import Base,create_sqlite_engine
 
 
+def test_explicit_demo_account_logs_into_seeded_workspace_and_survives_restart():
+    import shutil
+    from app.services.accounts import AccountStore
+
+    root = Path(__file__).resolve().parents[2]
+    spec = importlib.util.spec_from_file_location('demo_account_init', root/'scripts/demo_init.py')
+    module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    token = uuid4().hex
+    database = root/'scripts/.runtime'/f'demo-account-{token}.db'
+    try:
+        for _ in range(2):
+            module.initialize(database, demo_account=True)
+        engine = create_sqlite_engine(f'sqlite:///{database.as_posix()}')
+        store = AccountStore(engine)
+        try:
+            user, session = store.login('demo', 'demo-only-2026')
+            assert user.workspace_key == 'legacy'
+            with Session(store.workspace_engine(user)) as db:
+                assert len(db.scalars(select(Task).where(Task.status == TaskStatus.todo)).all()) == 3
+                assert len(db.scalars(select(TaskFeedback)).all()) == 10
+            store.logout(session)
+        finally:
+            store.close(); engine.dispose()
+    finally:
+        database.unlink(missing_ok=True)
+        database.with_name(database.stem + '.accounts.db').unlink(missing_ok=True)
+
+
 def test_seed_is_repeatable_and_safe(monkeypatch):
     path=Path(__file__).resolve().parents[2]/'scripts'/'demo_init.py'
     spec=importlib.util.spec_from_file_location('demo_init',path)
@@ -28,6 +56,7 @@ def test_seed_is_repeatable_and_safe(monkeypatch):
             db.commit()
             assert len(db.scalars(select(Task).where(Task.status==TaskStatus.todo)).all())==3
             assert len(db.scalars(select(TaskFeedback)).all())==10
+            assert all(row.occurred_at == row.completed_at for row in db.scalars(select(TaskFeedback)).all())
             assert len(db.scalars(select(Plan)).all())==1
             assert any(r.recurrence.value=='once' for r in db.scalars(select(TimeRule)).all())
             from app.services import assistant_clock
@@ -35,6 +64,10 @@ def test_seed_is_repeatable_and_safe(monkeypatch):
             from app.routers.growth import _duration_advice
             now=mod.DEMO_NOW
             monkeypatch.setattr(assistant_clock,'assistant_now',lambda:now)
+            from app.services.growth_statistics import statistics
+            summary=statistics(db, weeks=4)
+            assert summary.totals.completed_count == 10
+            assert summary.totals.actual_minutes == 680
             observations=collect_supported_observations(db)
             assert {item['candidate_id'] for item in observations}=={'writing:morning','practice:afternoon'}
             assert all(item['sample_count']==5 for item in observations)

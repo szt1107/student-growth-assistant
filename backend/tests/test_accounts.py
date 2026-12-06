@@ -49,6 +49,24 @@ def register(client, name='alice', password='test-password'):
     return response.json()['user']
 
 
+@pytest.mark.parametrize('origin,base', [
+    ('http://localhost:5187', 'ws://localhost:5187'),
+    ('http://127.0.0.1:5193', 'ws://127.0.0.1:5193'),
+    ('https://localhost:5193', 'wss://localhost:5193'),
+])
+def test_same_origin_speech_upgrade_works_on_proxy_ports(account_clients, monkeypatch, origin, base):
+    from app.codex import speech_realtime
+    first, _, _, _ = account_clients
+    register(first)
+    def unconfigured():
+        raise ValueError('no real speech provider in tests')
+    monkeypatch.setattr(speech_realtime, 'get_config', unconfigured)
+    from app.services.accounts import COOKIE_NAME
+    headers = {'origin': origin, 'cookie': f'{COOKIE_NAME}={first.cookies.get(COOKIE_NAME)}'}
+    with first.websocket_connect(base+'/api/speech/realtime', headers=headers) as socket:
+        assert socket.receive_json()['type'] == 'error'
+
+
 def conversation(client, title='自己的聊天'):
     response = client.post('/api/conversations', json={'client_request_id': title, 'title': title})
     assert response.status_code == 201, response.text

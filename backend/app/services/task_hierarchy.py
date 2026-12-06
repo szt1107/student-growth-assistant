@@ -90,14 +90,14 @@ def serialize_tasks(db, tasks, contexts=None, feedbacks=None, scheduled=None):
     if not parents:
         return result
     contexts = contexts if contexts is not None else {c.task_id: c for c in db.scalars(select(TaskGrowthContext)).all()}
-    feedbacks = feedbacks if feedbacks is not None else list(db.scalars(select(TaskFeedback).where(TaskFeedback.retracted_at.is_(None)).order_by(TaskFeedback.id)).all())
+    feedbacks = feedbacks if feedbacks is not None else list(db.scalars(select(TaskFeedback).order_by(TaskFeedback.id)).all())
     if scheduled is None:
         scheduled = set(db.scalars(select(PlanItem.task_id).join(Plan).where(Plan.status == "confirmed", PlanItem.kind == "task")).all())
     latest, actual = {}, Counter()
-    for row in sorted(feedbacks, key=lambda item: item.id):
-        if row.retracted_at is None:
-            latest[row.task_id] = row.outcome
-            actual[row.task_id] += row.actual_minutes or 0
+    from .growth_tracking import ordered_effective_feedback
+    for row in ordered_effective_feedback(feedbacks):
+        latest[row.task_id] = row.outcome
+        actual[row.task_id] += row.actual_minutes or 0
     from ..schemas import TaskProgress
     for parent in parents:
         children = [child for child in result if child.parent_task_id == parent.id]

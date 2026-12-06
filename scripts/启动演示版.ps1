@@ -1,4 +1,4 @@
-﻿param([switch]$Reset,[switch]$OpenBrowser,[switch]$MockIntegration,[string]$AiModel,[string]$CourseSource,[int]$BackendPort=8001,[int]$FrontendPort=5174)
+﻿param([switch]$Reset,[switch]$OpenBrowser,[switch]$MockIntegration,[string]$PythonExe,[string]$AiModel,[string]$CourseSource,[int]$BackendPort=8001,[int]$FrontendPort=5174)
 $ErrorActionPreference='Stop'
 $projectRoot=Split-Path -Parent $PSScriptRoot
 $runtime=Join-Path $PSScriptRoot '.runtime'
@@ -7,12 +7,8 @@ $dbRecord=Join-Path $runtime 'demo-database.txt'
 $node=(Get-Command node -ErrorAction Stop).Source
 $vite=Join-Path $projectRoot 'frontend\node_modules\vite\bin\vite.js'
 if (!(Test-Path -LiteralPath $vite)) { throw '请先运行 npm --prefix frontend ci。' }
-# Resolve only the existing app_env, including its activated PATH.
-Get-Command conda -ErrorAction Stop | Out-Null
-$runtimeText=& conda run -n app_env python -c 'import json,os,sys; print(json.dumps(dict(python=sys.executable,path=os.pathsep.join(os.get_exec_path()),prefix=sys.prefix,name=os.path.basename(sys.prefix))))'
-if ($LASTEXITCODE -ne 0) { throw '无法使用已有 Conda app_env；请检查 conda env list。' }
-$pythonRuntime=($runtimeText -join "`n").Trim() | ConvertFrom-Json
-if ($pythonRuntime.name -ne 'app_env' -or !(Test-Path -LiteralPath $pythonRuntime.python)) { throw '必须使用已有 app_env。' }
+. (Join-Path $PSScriptRoot 'codex/runtime.ps1')
+$pythonRuntime=Resolve-SgaPython -ProjectRoot $projectRoot -PythonExe $PythonExe
 $python=$pythonRuntime.python
 $scenarioJson=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'demo_scenario.json') -Encoding UTF8 -Raw
 # Preserve ISO strings in Windows PowerShell 5.1 and PowerShell 7.
@@ -33,12 +29,15 @@ function Test-DemoApi {
         $health=Invoke-WebRequest "http://127.0.0.1:$BackendPort/api/health" -UseBasicParsing -TimeoutSec 1
         $isMock=$health.Headers['X-SGA-Integration-Mock'] -eq '1'
         if ([bool]$isMock -ne [bool]$MockIntegration) { return $false }
-        $settings=Invoke-RestMethod "http://127.0.0.1:$BackendPort/api/assistant/settings" -TimeoutSec 1
-        return $settings.demo -and $settings.now -eq $demoNow -and $settings.week_start -eq $demoWeek
+        $value=$health.Content | ConvertFrom-Json
+        $clock=$value.runtime.clock
+        $actualNow=[regex]::Match($health.Content,'"now"\s*:\s*"([^"]+)"').Groups[1].Value
+        return $value.runtime.version -eq '3.0.0' -and $clock.demo -and
+            ([DateTimeOffset]::Parse($actualNow) -eq [DateTimeOffset]::Parse($demoNow)) -and $clock.week_start -eq $demoWeek
     } catch { return $false }
 }
 if (Test-Path -LiteralPath $state) {
-    $entries=@(Get-Content -LiteralPath $state -Encoding UTF8 -Raw | ConvertFrom-Json)
+    $entries=Get-Content -LiteralPath $state -Encoding UTF8 -Raw | ConvertFrom-Json
     $running=$entries.Count -eq 2
     foreach ($entry in $entries) {
         $process=Get-Process -Id $entry.Id -ErrorAction SilentlyContinue
@@ -56,15 +55,13 @@ foreach ($port in @($BackendPort,$FrontendPort)) {
 }
 if (!$Reset -and !$MockIntegration -and (Test-Path -LiteralPath $dbRecord)) { $database=(Get-Content -LiteralPath $dbRecord -Encoding UTF8 -Raw).Trim() }
 else { $database=Join-Path $runtime ('demo-'+[guid]::NewGuid().ToString('N')+'.db') }
-$argsInit=@((Join-Path $PSScriptRoot 'demo_init.py'),'--database',$database)
+$argsInit=@((Join-Path $PSScriptRoot 'demo_init.py'),'--database',$database,'--demo-account')
 if ($CourseSource) { $argsInit+=@('--source',(Resolve-Path -LiteralPath $CourseSource).Path) }
 $saved=@{}
-foreach ($name in @('PATH','CONDA_PREFIX','CONDA_DEFAULT_ENV','SGA_DEMO','SGA_DEMO_NOW','SGA_DATABASE_PATH','SGA_AUTO_BACKUP','SGA_BACKUP_DIR','VITE_API_BASE_URL','PYTHONIOENCODING','CLAUDE_MODEL','OPENAI_MODEL')) { $saved[$name]=[Environment]::GetEnvironmentVariable($name,'Process') }
+foreach ($name in @('PATH','SGA_DEMO','SGA_DEMO_NOW','SGA_DATABASE_PATH','SGA_AUTO_BACKUP','SGA_BACKUP_DIR','VITE_API_BASE_URL','SGA_UI_PREVIEW_PROXY','PYTHONIOENCODING','CLAUDE_MODEL','OPENAI_MODEL')) { $saved[$name]=[Environment]::GetEnvironmentVariable($name,'Process') }
 $started=@()
 try {
     $env:PATH=$pythonRuntime.path
-    $env:CONDA_PREFIX=$pythonRuntime.prefix
-    $env:CONDA_DEFAULT_ENV='app_env'
     $env:SGA_DEMO='1'
     $env:SGA_DEMO_NOW=$demoNow
     $env:SGA_DATABASE_PATH=$database
@@ -83,7 +80,8 @@ try {
     }
     $back=Start-Process -FilePath $python -ArgumentList $backendArgs -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'demo-backend.out.log') -RedirectStandardError (Join-Path $runtime 'demo-backend.err.log') -PassThru
     $started+=$back
-    $env:VITE_API_BASE_URL="http://127.0.0.1:$BackendPort"
+    $env:VITE_API_BASE_URL='/'
+    $env:SGA_UI_PREVIEW_PROXY="http://127.0.0.1:$BackendPort"
     $front=Start-Process -FilePath $node -ArgumentList @(('"{0}"' -f $vite),'--host','127.0.0.1','--port',"$FrontendPort",'--strictPort') -WorkingDirectory (Join-Path $projectRoot 'frontend') -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runtime 'demo-frontend.out.log') -RedirectStandardError (Join-Path $runtime 'demo-frontend.err.log') -PassThru
     $started+=$front
     $deadline=(Get-Date).AddSeconds(40)
@@ -93,7 +91,8 @@ try {
         Start-Sleep -Milliseconds 200
     }
     @($started | ForEach-Object { @{Id=$_.Id; StartTicks=$_.StartTime.ToUniversalTime().Ticks.ToString(); Executable=$_.Path} }) | ConvertTo-Json | Set-Content -LiteralPath $state -Encoding UTF8
-    Write-Output "演示版：http://127.0.0.1:$FrontendPort；API：http://127.0.0.1:$BackendPort；app_env；北京时间 $demoNow。"
+    Write-Output "v3.0 演示版：http://127.0.0.1:$FrontendPort；API：http://127.0.0.1:$BackendPort；北京时间 $demoNow。"
+    if (!$MockIntegration) { Write-Output '匿名演示账号：demo；密码：demo-only-2026（仅绑定本次独立演示库）。' }
     if ($OpenBrowser) { Start-Process "http://127.0.0.1:$FrontendPort" }
 } catch {
     foreach ($process in $started) { if (!$process.HasExited) { $process.Kill() } }

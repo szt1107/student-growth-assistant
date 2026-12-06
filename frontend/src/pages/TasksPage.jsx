@@ -11,19 +11,9 @@ import { displayDeadline } from '../datetime.js'
 import TaskForm from '../components/TaskForm.jsx'
 import TaskHierarchy from '../components/TaskHierarchy.jsx'
 import EditRecovery, { useEditRecovery } from '../components/EditRecovery.jsx'
+import WorkTimer from '../codex/WorkTimer.jsx'
 
 const freshFeedback = { outcome: 'completed', actual_minutes: '', remaining_minutes: '30', family: 'other', difficulty: 'expected', reason: '' }
-
-function timerSeconds(session, now) {
-  const base = session?.accumulated_seconds || 0
-  return session?.status === 'running' && session.segment_started_at ? base + Math.max(0, Math.floor((now - Date.parse(session.segment_started_at)) / 1000)) : base
-}
-
-function formatTimer(total) {
-  const minutes = Math.floor(total / 60)
-  const seconds = total % 60
-  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-}
 
 export default function TasksPage({ onAdjustTask, refreshVersion=0,onDataChanged,recoveryWorkspace,active=true,taskId,onPendingChange }) {
   const [tasks, setTasks] = useState([])
@@ -139,7 +129,7 @@ export default function TasksPage({ onAdjustTask, refreshVersion=0,onDataChanged
       else if (action === 'pause') result = await pauseWorkSession(session.id)
       else if (action === 'resume') result = await resumeWorkSession(session.id)
       else result = await finishWorkSession(session.id)
-      if (action === 'finish') {
+      if (action === 'finish' && task.status === 'todo') {
         if (result.suggested_minutes > 0 && result.suggested_minutes <= 1440) setFeedbackForms((current) => ({ ...current, [task.id]: { ...formFor(task), actual_minutes: String(result.suggested_minutes) } }))
         setRecordingId(task.id)
       }
@@ -193,10 +183,10 @@ export default function TasksPage({ onAdjustTask, refreshVersion=0,onDataChanged
             {lockedTasks.includes(task.id)&&<p className="helper">安排已锁定，重新排程仍会保留锁定时段。</p>}
             <section className="task-schedule-details" aria-label="已安排时段"><h5>已安排时段 · 北京时间</h5>{schedules[task.id]?.length?<ul>{schedules[task.id].map(item=><li key={item.id}>{displayDeadline(item.start_at)} 至 {displayDeadline(item.end_at)}</li>)}</ul>:<p className="helper">尚无正式安排。</p>}</section>
             <div className="button-row"><Button className="button secondary" type="button" disabled={pending} onClick={()=>beginEdit(task)}>编辑任务</Button><Button className="button secondary" type="button" disabled={pending||task.status!=='todo'} onClick={()=>setRecordingId(recordingId===task.id?null:task.id)}>记录进度</Button><Button className="button subtle" type="button" disabled={pending||task.status!=='todo'} onClick={()=>onAdjustTask?.({taskId:task.id,title:task.title})}>让 AI 重新安排</Button></div>
+            <WorkTimer session={session} taskStatus={task.status} now={tick} pending={pending} onAction={action => timerAction(task, action)} />
             {task.status === 'todo' && <>
               <details><summary>分类与学习</summary><div className="task-context-controls"><Label>用于比较同类任务<NativeSelect value={context.family || 'other'} disabled={pending} onChange={(e) => saveFamily(task, e.target.value)}>{categories.filter((item) => item.active || item.key === context.family).map((item) => <option key={item.key} value={item.key}>{item.name}{item.active ? '' : '（已停用）'}</option>)}</NativeSelect></Label><span>只有你确认的类型和实际耗时会进入学习统计。</span></div></details>
               {taskAdvice?.status === 'suggested' && <div className="duration-suggestion"><strong>估时建议：{taskAdvice.current_minutes} → {taskAdvice.suggested_minutes} 分钟</strong><p>来自 {taskAdvice.evidence.sample_count} 条不同任务、{taskAdvice.evidence.active_days} 个日期的有效记录；最多缩短 25%。</p><Button className="button subtle" disabled={pending} onClick={() => onAdjustTask?.({ taskId: task.id, title: task.title, durationMinutes: taskAdvice.suggested_minutes })}>生成待确认方案</Button></div>}
-              <div className="work-timer-row">{session ? <><strong>{formatTimer(timerSeconds(session, tick))}</strong><span>{session.status === 'running' ? '正在计时' : session.status === 'paused' ? '已暂停' : '已结束，可手动记录'}</span>{session.status === 'running' && <Button className="button subtle" disabled={pending} onClick={() => timerAction(task, 'pause')}>暂停</Button>}{session.status === 'paused' && <Button className="button subtle" disabled={pending} onClick={() => timerAction(task, 'resume')}>继续</Button>}{session.status !== 'stopped' && <Button className="button subtle" disabled={pending} onClick={() => timerAction(task, 'finish')}>结束计时并填写反馈</Button>}</> : <Button className="button subtle" disabled={pending} onClick={() => timerAction(task, 'start')}>可选：开始计时</Button>}</div>
               {!taskId&&<div className="button-row"><Button className="button subtle" type="button" disabled={pending} onClick={() => setStatus(task, 'cancelled')}>取消任务</Button>{!task.parent_task_id&&<Button type="button" className="button subtle" disabled={pending} onClick={()=>convert(task)}>转为父容器</Button>}</div>}
               {recordingId === task.id && <form className="feedback-form" onSubmit={(event) => { event.preventDefault(); submitFeedback(task) }}><h5>保存本次执行情况</h5><Label>本次结果<NativeSelect value={form.outcome} onChange={(e) => setFeedbackForms((current) => ({ ...current, [task.id]: { ...form, outcome: e.target.value } }))}><option value="completed">完成</option><option value="partial">部分完成</option><option value="postponed">暂缓</option></NativeSelect></Label><Label>实际投入（分钟，可留空）<Input type="number" min="1" max="1440" value={form.actual_minutes} onChange={(e) => setFeedbackForms((current) => ({ ...current, [task.id]: { ...form, actual_minutes: e.target.value } }))} /></Label>{form.outcome === 'partial' && <Label>剩余时长（分钟）<Input type="number" min="5" max="1440" step="5" value={form.remaining_minutes} onChange={(e) => setFeedbackForms((current) => ({ ...current, [task.id]: { ...form, remaining_minutes: e.target.value } }))} /></Label>}<Label>难度感受<NativeSelect value={form.difficulty} onChange={(e) => setFeedbackForms((current) => ({ ...current, [task.id]: { ...form, difficulty: e.target.value } }))}><option value="easy">比预期容易</option><option value="expected">和预期差不多</option><option value="hard">比预期困难</option></NativeSelect></Label><Label>遇到什么情况（可选）<Input maxLength="500" value={form.reason} onChange={(e) => setFeedbackForms((current) => ({ ...current, [task.id]: { ...form, reason: e.target.value } }))} placeholder="例如：临时被打断、工作量增加" /></Label><div className="button-row"><Button className="button primary" disabled={pending}>保存记录</Button><Button className="button subtle" type="button" onClick={() => setRecordingId(null)}>暂不记录</Button></div></form>}
             </>}

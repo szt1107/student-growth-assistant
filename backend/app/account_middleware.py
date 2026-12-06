@@ -12,6 +12,14 @@ PUBLIC_PATHS = frozenset(('/api/health', '/api/auth/session', '/api/auth/registe
     '/api/auth/login', '/api/auth/logout'))
 
 
+def allowed_request_origin(connection):
+    origin = connection.headers.get('origin')
+    base = connection.base_url
+    scheme = {'ws': 'http', 'wss': 'https'}.get(base.scheme, base.scheme)
+    own_origin = str(base.replace(scheme=scheme)).rstrip('/')
+    return (not origin or origin in (*ALLOWED_ORIGINS, own_origin)) and connection.headers.get('sec-fetch-site') != 'cross-site'
+
+
 class AccountMiddleware:
     def __init__(self, app):
         self.app = app
@@ -23,11 +31,8 @@ class AccountMiddleware:
         if not connection.app.state.auth_required:
             return await self.app(scope, receive, send)
         try:
-            origin = connection.headers.get('origin')
             mutating = scope['type'] == 'websocket' or scope.get('method') in ('POST', 'PUT', 'PATCH', 'DELETE')
-            own_origin = str(connection.base_url).rstrip('/')
-            if mutating and (origin and origin not in (*ALLOWED_ORIGINS, own_origin)
-                    or connection.headers.get('sec-fetch-site') == 'cross-site'):
+            if mutating and not allowed_request_origin(connection):
                 raise HTTPException(403, detail={'code': 'ORIGIN_REJECTED', 'message': '请求来源无效，请从本站操作。'})
             if scope['path'] not in PUBLIC_PATHS and scope.get('method') != 'OPTIONS':
                 store = connection.app.state.accounts

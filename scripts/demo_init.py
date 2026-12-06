@@ -76,7 +76,7 @@ def seed(db,source):
         db.add(TaskFeedback(task_id=sample.id,client_action_id=f'demo-writing-feedback-{index}',outcome='completed',
             actual_minutes=actual,title_snapshot=sample.title,deadline_snapshot=deadline,priority_snapshot='normal',
             family_snapshot='writing',category_name_snapshot='写作',family_confirmed_snapshot=True,initial_estimate_minutes=120,
-            completed_at=completed_at,created_at=completed_at))
+            completed_at=completed_at,occurred_at=completed_at,created_at=completed_at))
         started_at=datetime(2026,month,day,9,10,tzinfo=SHANGHAI)
         db.add(TaskWorkSession(task_id=sample.id,client_action_id=f'demo-writing-timer-{index}',status='stopped',
             family_snapshot='writing',category_name_snapshot='写作',family_confirmed_snapshot=True,accumulated_seconds=actual*60,
@@ -94,7 +94,7 @@ def seed(db,source):
         db.add(TaskFeedback(task_id=sample.id,client_action_id=f'demo-practice-feedback-{index}',outcome='completed',
             actual_minutes=50,title_snapshot=sample.title,deadline_snapshot=deadline,priority_snapshot='normal',
             family_snapshot='practice',category_name_snapshot='练习',family_confirmed_snapshot=True,initial_estimate_minutes=60,
-            completed_at=completed_at,created_at=completed_at))
+            completed_at=completed_at,occurred_at=completed_at,created_at=completed_at))
         started_at=datetime(2026,month,day,16,10,tzinfo=SHANGHAI)
         db.add(TaskWorkSession(task_id=sample.id,client_action_id=f'demo-practice-timer-{index}',status='stopped',
             family_snapshot='practice',category_name_snapshot='练习',family_confirmed_snapshot=True,accumulated_seconds=50*60,
@@ -118,11 +118,24 @@ def seed(db,source):
     bump_revision(db)
 
 
-def initialize(path,source=None):
+def initialize(path,source=None,*,demo_account=False):
     target=demo_database(str(path));target.parent.mkdir(parents=True,exist_ok=True)
     engine=create_sqlite_engine(f'sqlite:///{target.as_posix()}');upgrade_database(engine)
     with Session(engine) as db:
         seed(db,source or example_source());db.commit()
+    if demo_account:
+        from app.services.accounts import AccountStore, Account
+        store=AccountStore(engine)
+        try:
+            with Session(store.engine) as db:
+                existing=db.scalar(select(Account).where(Account.workspace_key=='legacy'))
+            if existing is None:
+                user,token=store.register('demo','demo-only-2026',legacy=True)
+                store.logout(token)
+            elif existing.account != 'demo':
+                raise ValueError('演示数据库已绑定其他账号，请用 -Reset 创建新的匿名演示库。')
+        finally:
+            store.close()
     engine.dispose()
     return target
 
@@ -131,6 +144,7 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--database',required=True)
     parser.add_argument('--source',type=Path)
+    parser.add_argument('--demo-account',action='store_true',help='Create the local synthetic demo account bound to the seeded workspace')
     args=parser.parse_args()
     source=json.loads(args.source.read_text(encoding='utf-8-sig')) if args.source else None
-    print(initialize(args.database,source))
+    print(initialize(args.database,source,demo_account=args.demo_account))

@@ -11,6 +11,7 @@ from uuid import uuid4
 from fastapi import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect
 from .speech import router, get_config
+from ..account_middleware import allowed_request_origin
 
 
 def event(kind, **fields):
@@ -19,8 +20,7 @@ def event(kind, **fields):
 
 @router.websocket('/realtime')
 async def realtime(ws: WebSocket):
-    origin = ws.headers.get('origin')
-    if origin and origin not in ('http://127.0.0.1:5187', 'http://localhost:5173', 'http://127.0.0.1:5173', 'http://localhost:5174', 'http://127.0.0.1:5174', 'http://localhost:5175', 'http://127.0.0.1:5175'):
+    if not allowed_request_origin(ws):
         await ws.close(code=1008)
         return
     await ws.accept()

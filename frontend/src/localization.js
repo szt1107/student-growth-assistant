@@ -16,7 +16,7 @@ const CODE_MESSAGES = {
   SUMMARY_INTERRUPTED:'小结运行已中断，请查询原请求后重试。',
   SUMMARY_NOT_FOUND:'没有找到原小结请求，请核对后重新读取。',
   SOURCE_UNAVAILABLE:'来源消息或会话已不可访问。',
-  LEGACY_RESTORE_SECRETARY_PRESENT:'当前已有记忆或会话小结，旧备份恢复已拒绝。请先导出v5并在独立空库恢复旧备份。',
+  LEGACY_RESTORE_SECRETARY_PRESENT:'当前已有记忆或会话小结，旧备份恢复已拒绝。请先导出当前格式备份并在独立空库恢复旧备份。',
 
   DRAFT_COORDINATION_REQUIRED:'请先打开草案并保存有效编辑，再让 AI 修改。',
   RECORD_VERSION_CONFLICT:'复盘记录已在其他入口修改，本地输入保留，请比较后重新读取。',

@@ -139,7 +139,7 @@ async def workspace_message(scope, text, context):
         # in new conversations.
         allowed = (*allowed, "set_direction")
     system = (
-        "你是个人成长助手的" + ("复盘" if scope == "review" else "档案整理") + "伙伴。"
+        "你是学生成长助手的" + ("复盘" if scope == "review" else "档案整理") + "伙伴。"
         "只输出JSON对象：{\"reply\":\"简洁中文回复\",\"questions\":[],\"operations\":[]}。"
         "operations仅允许" + ",".join(allowed) + "。类别key和偏好规则id必须来自context；类别显示名称可以重命名，但key不可改变。"
         "资料页目标通过create_goal/update_goal维护；不要再创建独立成长方向字段。create_category参数为{op,name,temp_ref}，temp_ref例如draftcat:programming。"

@@ -1,4 +1,4 @@
-/* 美化版 · visual layer only. All existing controls and behavior are retained. */
+/* Application appearance styles. */
 :root {
   --sga-background: #fbfaf6;
   --sga-surface: #fffefa;
@@ -9,11 +9,11 @@
   --sga-border: #e1e5da;
   --sga-navigation: #eef1e7;
   --sga-conversations: #f5f5ee;
-  --beauty-muted: #637166;
-  --beauty-shadow: 0 4px 24px #334d3510;
-  --beauty-serif: "Palatino Linotype", "Songti SC", "STSong", "SimSun", serif;
+  --app-muted: #637166;
+  --app-shadow: 0 4px 24px #334d3510;
+  --app-serif: "Palatino Linotype", "Songti SC", "STSong", "SimSun", serif;
   --ink: var(--sga-foreground);
-  --muted: var(--beauty-muted);
+  --muted: var(--app-muted);
   --line: var(--sga-border);
   --accent: var(--sga-primary);
   --soft: var(--sga-muted);
@@ -28,13 +28,13 @@ body { background: var(--sga-background); }
 
 .compact-shell.v2-shell {
   --ink: var(--sga-foreground);
-  --muted: var(--beauty-muted);
+  --muted: var(--app-muted);
   --line: var(--sga-border);
   --accent: var(--sga-primary);
   --soft: var(--sga-muted);
   --surface: var(--sga-surface);
   --ui-ink: var(--sga-foreground);
-  --ui-muted: var(--beauty-muted);
+  --ui-muted: var(--app-muted);
   --ui-accent: var(--sga-primary);
   --ui-line: var(--sga-border);
   --ui-panel: var(--sga-surface);
@@ -63,7 +63,7 @@ body { background: var(--sga-background); }
 .v2-navigation .v2-logout.sga-button { border-radius: 50%; }
 .compact-shell.v2-shell .v2-navigation .v2-brand-label {
   color: #34553f;
-  font-family: var(--beauty-serif);
+  font-family: var(--app-serif);
   font-size: 16px;
   font-weight: 600;
   letter-spacing: .1em;
@@ -130,7 +130,7 @@ body { background: var(--sga-background); }
   pointer-events: none;
 }
 .compact-shell.v2-shell .aui-welcome h3 {
-  font-family: var(--beauty-serif);
+  font-family: var(--app-serif);
   font-size: clamp(28px, 2.6vw, 38px);
   font-weight: 500;
   letter-spacing: .14em;
@@ -240,7 +240,7 @@ body { background: var(--sga-background); }
   border: 1px solid #e0e5d8;
   border-radius: 20px;
   background: #fffefa;
-  box-shadow: var(--beauty-shadow);
+  box-shadow: var(--app-shadow);
 }
 .compact-shell.v2-shell .dayflow-workspace .dayflow-toolbar {
   background: #fffefa;
@@ -250,7 +250,7 @@ body { background: var(--sga-background); }
 }
 .compact-shell.v2-shell .dayflow-workspace .dayflow-period strong {
   color: #344b38;
-  font-family: var(--beauty-serif);
+  font-family: var(--app-serif);
   font-size: 21px;
   font-weight: 600;
   letter-spacing: .04em;
@@ -299,7 +299,7 @@ body { background: var(--sga-background); }
 }
 .compact-shell.v2-shell .review-page-heading h2,
 .compact-shell.v2-shell .profile-intro h2 {
-  font-family: var(--beauty-serif);
+  font-family: var(--app-serif);
   font-size: 29px;
   font-weight: 600;
   color: #334d36;

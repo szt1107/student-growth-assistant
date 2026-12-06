@@ -1,4 +1,4 @@
-"""Versioned JSON backup and transactional restore for the local single-user app."""
+"""Versioned JSON backup and transactional restore for one account workspace."""
 
 from contextlib import closing
 from datetime import date, datetime, time, timezone
@@ -48,6 +48,16 @@ def _backup_dir(engine: Engine) -> Path:
     return _backup_root() / f"{path.stem}-{digest}"
 
 
+def _filesystem_path(path: Path) -> Path:
+    """Use Windows' extended namespace for backup files in deep directories."""
+    if os.name != 'nt':
+        return path
+    absolute = str(path.resolve())
+    if absolute.startswith('\\\\?\\'):
+        return Path(absolute)
+    return Path('\\\\?\\UNC\\' + absolute[2:] if absolute.startswith('\\\\') else '\\\\?\\' + absolute)
+
+
 def create_sqlite_backup(engine: Engine, *, force: bool = False) -> Path | None:
     """Create a consistent SQLite backup with SQLite's online backup API."""
     try:
@@ -57,7 +67,7 @@ def create_sqlite_backup(engine: Engine, *, force: bool = False) -> Path | None:
     if not source_path.exists() or source_path.stat().st_size == 0:
         return None
 
-    folder = _backup_dir(engine)
+    folder = _filesystem_path(_backup_dir(engine))
     folder.mkdir(parents=True, exist_ok=True)
     today = datetime.now().astimezone().date().isoformat()
     daily_path = folder / f"{today}.sqlite"
@@ -142,6 +152,18 @@ def _decode_value(column, value: Any) -> Any:
 
 
 def build_snapshot(db: Session) -> dict:
+    # sqlite3's legacy transaction mode does not BEGIN for SELECT. All tables
+    # and the revision must come from one real read snapshot, even under WAL.
+    if db.connection().connection.driver_connection.in_transaction:
+        # A caller-owned write/read transaction must not be ended by export.
+        return _read_snapshot(db)
+    # An independent reader also preserves any unflushed ORM edits on db.
+    with Session(db.get_bind().engine, autoflush=False) as reader:
+        reader.execute(text('BEGIN'))
+        return _read_snapshot(reader)
+
+
+def _read_snapshot(db: Session) -> dict:
     metadata: MetaData = Base.metadata
     tables: dict[str, list[dict[str, Any]]] = {}
     for table in metadata.sorted_tables:
@@ -150,12 +172,12 @@ def build_snapshot(db: Session) -> dict:
             {column.name: _encode_value(row[column.name]) for column in table.columns}
             for row in rows
         ]
-    state = db.get(PlanningState, 1)
+    state = next((row for row in tables['planning_state'] if row['id'] == 1), None)
     return {
         "format_version": FORMAT_VERSION,
         "exported_at": utc_now().isoformat(),
         "timezone": "UTC",
-        "revision": state.revision if state else 0,
+        "revision": state['revision'] if state else 0,
         "tables": tables,
     }
 
@@ -415,7 +437,7 @@ def _protect_legacy_restore(db):
     message = db.scalar(select(AssistantMessage.id).where(AssistantMessage.created_at.is_not(None)).limit(1))
     if session is not None or message is not None:
         raise HTTPException(409, detail={'code': 'LEGACY_RESTORE_CONVERSATIONS_PRESENT',
-            'message': '当前库已有升级后的会话内容，旧v1/v2备份无法表达这些数据，恢复已拒绝。请先导出v5，并在独立空库恢复旧备份。'})
+            'message': '当前库已有升级后的会话内容，旧v1/v2备份无法表达这些数据，恢复已拒绝。请先导出当前格式备份，并在独立空库恢复旧备份。'})
 
 
 def restore_snapshot(db: Session, snapshot: dict) -> int:
@@ -430,12 +452,12 @@ def restore_snapshot(db: Session, snapshot: dict) -> int:
             _protect_legacy_restore(db)
         if snapshot['format_version']<4:
             if db.scalar(select(ReviewRecord.id).limit(1)) or db.scalar(select(GrowthChangeDraft.id).where(GrowthChangeDraft.scope=='review_record').limit(1)):
-                raise HTTPException(409,detail={'code':'LEGACY_RESTORE_REVIEWS_PRESENT','message':'当前已有新式复盘记录或草案，旧备份无法表达，恢复已拒绝。请先导出v5并在独立空库恢复旧备份。'})
+                raise HTTPException(409,detail={'code':'LEGACY_RESTORE_REVIEWS_PRESENT','message':'当前已有新式复盘记录或草案，旧备份无法表达，恢复已拒绝。请先导出当前格式备份并在独立空库恢复旧备份。'})
         if snapshot['format_version']<4 and db.scalar(select(AssistantRun.id).where(AssistantRun.payload['tool_plan'].is_not(None),AssistantRun.payload['tool_plan'].as_string()!='null').limit(1)):
-            raise HTTPException(409,detail={'code':'LEGACY_RESTORE_TOOLS_PRESENT','message':'当前已有阶段2工具运行资料；旧备份不能表达，恢复已拒绝。请先导出v5并在独立空库恢复旧备份。'})
+            raise HTTPException(409,detail={'code':'LEGACY_RESTORE_TOOLS_PRESENT','message':'当前已有工具运行资料；旧备份不能表达，恢复已拒绝。请先导出当前格式备份并在独立空库恢复旧备份。'})
         if snapshot['format_version']<5:
             if db.scalar(select(MemoryEntry.id).limit(1)) or db.scalar(select(AssistantRun.id).where(AssistantRun.payload['kind'].as_string()=='summary').limit(1)) or db.scalar(select(AssistantMessage.id).where(AssistantMessage.content['kind'].as_string()=='conversation_summary').limit(1)):
-                raise HTTPException(409,detail={'code':'LEGACY_RESTORE_SECRETARY_PRESENT','message':'当前已有记忆或会话小结，旧备份无法表达；请先导出v5，在独立空库恢复旧备份。'})
+                raise HTTPException(409,detail={'code':'LEGACY_RESTORE_SECRETARY_PRESENT','message':'当前已有记忆或会话小结，旧备份无法表达；请先导出当前格式备份，在独立空库恢复旧备份。'})
         db.execute(text("PRAGMA defer_foreign_keys=ON"))
         state = get_or_create_planning_state(db)
         next_revision = max(state.revision, imported_revision) + 1
@@ -477,7 +499,7 @@ def restore_snapshot(db: Session, snapshot: dict) -> int:
 
 
 def list_sqlite_backups(engine: Engine) -> list[dict]:
-    folder = _backup_dir(engine)
+    folder = _filesystem_path(_backup_dir(engine))
     if not folder.exists():
         return []
     result = []

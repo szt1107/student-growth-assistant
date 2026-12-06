@@ -56,7 +56,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
             application.state.accounts.close()
 
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(title='Student Growth Assistant', version='3.0.0', lifespan=lifespan)
 app.state.db_engine = engine
 app.state.auth_required = True
 app.add_middleware(AccountMiddleware)
@@ -95,7 +95,8 @@ app.include_router(speech_router)
 @app.get("/api/health", response_model=HealthResponse, tags=["Health"])
 def health() -> HealthResponse:
     # Code objects identify loaded code, not newer source bytes on disk. This
-    # endpoint never reads configuration, a database or provider credentials.
+    # endpoint exposes only public runtime/clock metadata, never workspace data
+    # or provider credentials. Demo launchers need this before anyone logs in.
     import hashlib
     import marshal
     from .services import conversation_tools,ai_skills
@@ -104,6 +105,8 @@ def health() -> HealthResponse:
         for name in ('core',*ai_skills.CAPABILITIES):
             hashes[name]=hashlib.sha256(ai_skills.load_skill(name).encode()).hexdigest()[:12]
     except Exception:available=False
+    from .services.assistant_clock import clock_settings
     return HealthResponse(status="ok",runtime={'protocol':getattr(conversation_tools,'RUNTIME_PROTOCOL',None),
+        'version':'3.0.0','clock':clock_settings(),
         'process_id':os.getpid(),'code_hash':hashlib.sha256(marshal.dumps(conversation_tools.prepare.__code__)).hexdigest()[:12],
         'skills_available':available,'skill_hashes':hashes})

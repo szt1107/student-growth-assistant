@@ -1,172 +1,289 @@
-# 个人成长助手 · Student Growth Assistant
+# 学生成长助手 · Student Growth Assistant
 
-软件工程课程项目，使用 **React + Vite + JavaScript、FastAPI + Python、SQLAlchemy + SQLite、Alembic**，提供支持独立账号与个人数据空间的“规划—执行—复盘—改进”工作台。
+面向大学生的学习与任务管理工作台，也是软件工程课程项目。围绕“规划—执行—复盘—改进”，将任务、课程、日历、执行反馈和个人目标放在同一工作区中。
 
-**v2.2** 提供独立会话、日历、任务、复盘、档案和记忆。草案在聊天中查看和确认，右侧辅助栏可随时打开相关工具。账号登录后进入个人工作区，聊天、日程和档案按账号隔离。
+品牌名称为“生长”，软件名称为“学生成长助手”，英文名称为Student Growth Assistant。当前版本为 **v3.0.0**。支持本地注册登录，每个账号拥有独立的任务、对话、日历和档案数据。
 
-**本分支在美化版基础上修复全天排程与活动草案识别**：明确钟点严格保留，无时段或钟点时默认08:00，支持全天24小时及指定跨午夜安排；“升旗仪式、七点半开始、半个小时”可生成07:30–08:00的30分钟草案。[美化版与app_env运行说明](美化版说明.md) · [本次修复及验证](docs/beautification/scheduling-fixes-2026-11-16.md)。
+[快速开始](#快速开始) · [测试账号与样例](#测试账号与样例) · [AI与语音配置](#ai与语音配置) · [常见问题](#常见问题) · [开发与验证](#开发与验证)
 
-本版的功能与代码入口见 [v2.2 版本指南](docs/v2.2/README.md)。V2 基线设计和各阶段验证记录见 [V2 架构说明](docs/v2/v2-architecture-proposal.md)，产品范围见 [产品框架设计](docs/v2/产品框架设计.md)。`backend/app/skills/` 的 Core、Schedule、Task、Review、Memory、Query、Chat 是产品运行时依赖，需随源码保留；本地 `.agents/` 等开发工具不属于运行依赖。
+## 功能概览
 
-- **规划**：两周安排、全天24小时、5 分钟网格、明确允许后分段、候选比较与局部重规划。未受影响的合法安排保持原位；局部失败后，用户明确同意才扩大范围。
-- **任务拆解**：AI 或手动生成父子任务草案，编辑、保存并确认后创建。父任务只汇总进度，子任务参与已有排程和执行反馈；无 AI Key 可使用手动拆解。
-- **复盘**：记录实际投入、完成/部分完成/暂缓；查看最近 4/8/12 周完成与投入趋势、类别分布、原始估时偏差和目标进展。未知耗时与零值分开显示，日程或计时结束不自动完成任务。
-- **我的档案**：管理长期目标、类别、偏好、课程、保护时间和数据备份。
+| 入口 | 可以做什么 |
+| --- | --- |
+| 首页 | 创建独立对话，通过聊天查询资料、拆解任务，编辑并确认修改草案 |
+| 日程 | 查看本周与下周安排，手动编辑日历，结合课程、保护时间和截止时间规划任务，处理局部冲突 |
+| 任务详情 | 管理任务与两级子任务，开始、暂停和结束计时，记录完成、部分完成或暂缓 |
+| 复盘 | 查看执行反馈、实际投入、完成趋势和估时比较，管理复盘记录 |
+| 档案 | 管理目标、类别、偏好、课程和保护时间，导出与恢复业务数据 |
 
-AI 只生成建议和草案。用户确认后，后端重新校验当前时间、DDL、课程、锁定、历史和版本，并在一个事务中保存两周日程；无 AI 配置仍可手动规划和管理数据。
+手动任务管理、日历编辑、执行反馈和统计可直接使用。AI聊天、自动拆解和解释需要有效的模型服务配置，语音输入使用独立的千问服务配置。
 
-首页聊天统一处理任务拆解、优先处理建议、课程与保护时间、任务进度和计时。日程页用于查看和编辑正式安排。可以直接说“今天先做什么”“每周二下午有课”“作业做完了，花了60分钟”“暂停刚才的计时”。助手查询正式记录后给建议或生成聊天内可编辑草案；确认卡片后才保存课程、保护时间、执行反馈或计时变更，停止计时不会自动完成任务。任务拆解确认创建后，仍需另行确认日程安排。
+AI生成的修改先作为草案展示。用户确认时，后端会重新检查当前时间、课程占用、截止时间和数据版本，再保存正式结果。
 
-![V2 基线的匿名规划工作台](docs/images/planning.png)
+## 快速开始
 
-## 环境与安装
+### 1. 准备环境
 
-需要 **Python 3.11、Node.js 22 和 npm**；本机 Node.js 24 也已通过测试。以下命令从仓库根目录运行。
+推荐在 Windows 上使用随附脚本安装和启动。
 
-先激活已有的 Python 项目环境。首次安装时，可用 Conda 创建独立环境：
+| 环境 | 要求 |
+| --- | --- |
+| Python | 3.11及以上，推荐3.11或3.12 |
+| Node.js | 22.12及以上，推荐22或24系列 |
+| npm | 随Node.js安装 |
+| 浏览器 | 使用近期版本的Edge或Chrome |
+| 网络 | 首次下载依赖，以及调用外部AI或语音服务时需要 |
+
+获取小组最终提交的源码包并解压，或检出小组指定的Git版本。在包含本README、`backend/`和`frontend/`的项目根目录打开PowerShell。以下命令均从该目录执行。
+
+可先检查环境是否可用。
 
 ```powershell
-conda create -n sga_dev python=3.11 pip
-conda activate sga_dev
+python --version
+node --version
+npm --version
 ```
 
-在已激活的环境中安装依赖，并按需准备本地配置：
+### 2. 安装依赖
 
 ```powershell
-python -m pip install -r backend/requirements.txt -c backend/constraints.txt
-python -m pip check
-npm --prefix frontend ci
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\安装依赖.ps1
+```
+
+脚本会创建项目内的`.venv`，安装受约束的后端依赖，并根据`package-lock.json`安装前端依赖。首次安装完成后，日常使用直接执行启动命令即可。
+
+电脑上有多个Python版本时，可指定所需解释器的完整路径。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\安装依赖.ps1 -PythonExe 'C:\Path\To\Python\python.exe'
+```
+
+### 3. 选择启动方式
+
+| 使用目的 | 启动方式 | 页面地址 | 登录方式 |
+| --- | --- | --- | --- |
+| 使用自己的资料 | 双击`启动软件.cmd` | <http://127.0.0.1:5175/> | 首次注册账号，之后直接登录 |
+| 体验现成测试数据 | 执行下方演示命令 | <http://127.0.0.1:5174/> | 使用`demo`测试账号 |
+
+**正常使用**也可通过命令启动。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\启动软件.ps1 -OpenBrowser
+```
+
+打开页面后，首次使用点击“注册账号”。正常模式使用真实北京时间，新账号从空白工作区开始。
+
+**体验测试账号**使用下面的命令，样例内容见下一节。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\启动演示版.ps1 -OpenBrowser
+```
+
+### 4. 停止服务
+
+正常模式可双击`停止软件.cmd`，或执行对应命令。关闭浏览器后，如需结束本地服务，仍应执行停止脚本。
+
+```powershell
+# 停止正常模式
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\停止软件.ps1
+
+# 停止演示模式
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\停止演示版.ps1
+```
+
+停止服务会保留账号和业务数据。
+
+## 测试账号与样例
+
+演示模式首次启动会在本机创建测试账号和独立样例库，每位下载者都可以直接登录并编辑自己的样例。
+
+| 项目 | 内容 |
+| --- | --- |
+| 账号 | `demo` |
+| 密码 | `demo-only-2026` |
+| 登录地址 | <http://127.0.0.1:5174/> |
+| 固定场景时间 | 2026-10-14 18:00，北京时间 |
+
+固定时间便于反复测试课程、截止时间和日程冲突。`demo`账号在演示模式中使用，正常模式请注册个人账号。
+
+### 预置数据
+
+| 内容 | 初始样例 |
+| --- | --- |
+| 3个待办任务 | 软件工程报告120分钟、云计算作业90分钟、文献阅读60分钟，均有截止时间和日程 |
+| 10个已完成任务 | 5次短报告写作和5次练习，带完成反馈及已结束的计时记录 |
+| 课程与保护时间 | 示例课程A/B/C，以及午间、晚餐和休息时段 |
+| 目标与档案 | 每周阅读三篇资料的目标、学习方向、任务类别和示例偏好 |
+| 最近4周复盘 | 10项完成、680分钟实际投入，以及写作与练习的估时比较 |
+
+### 建议体验顺序
+
+1. **查看与执行任务。** 在“日程”打开“软件工程报告”的详情，尝试开始、暂停和结束计时，再记录部分完成或完成。
+2. **核对复盘。** 先查看初始的10项历史完成和680分钟投入，再记录新的执行反馈，观察统计变化。实际投入按反馈累计，计时结束后需要另行填写反馈。
+3. **管理档案与备份。** 查看目标、课程和偏好，导出业务数据。修改一项任务后恢复备份，核对恢复结果。
+4. **体验AI拆解。** 配置AI后，在首页输入“帮我把课程项目报告拆成资料整理、撰写和检查三个步骤，总计180分钟，周日晚上8点截止”，编辑草案并确认，查看生成的父子任务。
+5. **测试冲突调整。** 输入“今天19点到20点有临时课程，请先生成草案”。确认课程后尝试局部重规划，查看与原软件工程报告安排的冲突和调整结果。
+
+前3项可以使用手动功能完成。后2项需要先配置自己的AI服务。操作会改变样例数据，重复测试前可以重置工作区。
+
+### 重置样例
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\启动演示版.ps1 -Reset -OpenBrowser
+```
+
+重置会新建一份完整样例库，保留旧库文件。仍使用同一组测试账号密码登录。升级前已经启动过旧样例时，也可执行该命令获取当前样例。
+
+> [!TIP]
+> 正常模式和演示模式同时使用时，请使用不同浏览器配置或隐身会话，也可分别使用`127.0.0.1`和`localhost`访问，以免同一主机名的登录Cookie相互替换。
+
+## AI与语音配置
+
+### 聊天模型
+
+先复制配置样例，已有配置文件时该命令会保留原文件。
+
+```powershell
 if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
 ```
 
-可选 AI 配置保存在本地 `backend/.env`：
+编辑`backend/.env`，按服务商提供的信息填写对应配置组。
 
-```dotenv
-AI_API_FORMAT=openai
-OPENAI_BASE_URL=https://api.deepseek.com/v1
-OPENAI_MODEL=填写服务支持的模型名称
-OPENAI_API_KEY=填写自己的密钥
-AI_TIMEOUT_SECONDS=120
-```
+| 接口格式 | 需要填写的配置 |
+| --- | --- |
+| OpenAI Chat Completions兼容接口 | `AI_API_FORMAT=openai`、`OPENAI_API_KEY`、`OPENAI_BASE_URL`、`OPENAI_MODEL` |
+| Anthropic Messages兼容接口 | `AI_API_FORMAT=anthropic`、`CLAUDE_API_KEY`、`CLAUDE_BASE_URL`、`CLAUDE_MODEL` |
 
-也支持 `AI_API_FORMAT=anthropic` 及 `CLAUDE_*` 配置，两组密钥不混用。需要模型的功能在配置缺失时会明确提示；模型请求会发送相关任务与执行事实，不要在业务字段中填写密钥或敏感身份信息。
+`AI_API_FORMAT`决定实际读取哪组配置。地址和模型名须使用对应服务商支持的值，接口地址的填写规则见`backend/.env.example`。保存后停止并重新启动当前模式的服务。调用费用由所配置的服务商计收。
 
-## 本地运行
+### 语音输入
 
-首次安装或升级前先备份已有数据，再显式检查迁移：
+语音使用独立的千问密钥。在启动脚本前，于同一PowerShell终端设置进程环境变量，再启动正常模式或演示模式。
 
 ```powershell
-# 在已激活的 Python 3.11 项目环境中
+$env:QWEN_ASR_API_KEY = '填写自己的千问密钥'
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\启动软件.ps1 -OpenBrowser
+```
+
+也支持`DASHSCOPE_API_KEY`。普通识别默认使用`qwen3-asr-flash`，实时识别默认使用`qwen3-asr-flash-realtime`。首次使用请允许浏览器访问麦克风，并确认密钥地域与模型权限匹配。更多选项见语音配置说明。[查看配置](docs/codex/v3.0.md#语音配置)
+
+> [!IMPORTANT]
+> API密钥保存在本机配置或进程环境中。提交、分享源码和截图前请检查密钥内容，仓库中的`.env`、数据库和运行日志由Git忽略。
+
+## 数据保存与恢复
+
+正常模式的数据位于`backend/data/`。账号注册表为`app.accounts.db`，新账号业务库在`app.users/`目录中，`app.db`用于已有工作区兼容。演示库位于`scripts/.runtime/demo-*.db`。
+
+在“档案 → 数据与备份”中导出JSON。恢复会替换当前登录账号的业务数据，并使旧草案失效，操作前请先导出自己的备份。JSON业务备份不包含账号密码和API密钥。
+
+仓库还附有经授权发布的`szt`业务快照，可按其说明导入个人工作区。该快照包含使用者授权的业务内容，测试体验优先使用上述虚构样例。[样例快照说明](data/szt/README.md)
+
+升级已有安装前，先停止写入同一业务库的服务并备份。启动器会执行已知数据库迁移，手动运行和旧工作区绑定方法见数据库文档。[数据库说明](docs/database.md)
+
+## 常见问题
+
+| 现象 | 处理方法 |
+| --- | --- |
+| 找不到Python、Node或npm | 检查安装和PATH，重新打开终端，再执行环境版本检查。多个Python版本时使用`-PythonExe`指定解释器 |
+| 提示缺少依赖或`.venv` | 回到项目根目录，重新运行`安装依赖.ps1`，检查下载错误信息 |
+| 端口被占用 | 先用对应停止脚本关闭本项目服务。普通启动器支持`-BackendPort 8012 -FrontendPort 5185`自定义端口，访问地址随前端端口改变 |
+| 页面没有自动打开 | 手动访问当前模式的页面地址，确认启动脚本已显示成功信息 |
+| `demo`登录失败或没有样例 | 确认启动的是演示模式且访问5174端口，必要时用`-Reset`创建新样例库 |
+| AI提示未配置或请求失败 | 核对接口格式、密钥、地址和模型名，修改后重启后端，并检查服务额度和网络 |
+| 语音无法使用 | 确认千问密钥已传给后端启动进程，检查浏览器麦克风权限及模型权限 |
+| 提示草案已过期 | 刷新当前工作区并重新生成草案，按最新数据确认 |
+| 正常版与演示版切换后需要重登 | 按测试账号章节使用不同浏览器会话或主机名 |
+
+进一步排查可查看`scripts/.runtime/`中的`app-*`与`demo-*`启动日志。正常模式后端接口文档位于 <http://127.0.0.1:8002/docs>，演示模式位于 <http://127.0.0.1:8001/docs>。
+
+## 开发与验证
+
+### 技术结构
+
+| 层次 | 技术与职责 |
+| --- | --- |
+| 前端 | React、Vite，负责对话、日历、档案及复盘交互 |
+| 后端 | FastAPI，提供账号、任务、排程、执行和模型接入API |
+| 数据 | SQLAlchemy、SQLite，保存账号隔离的业务数据；Alembic管理迁移 |
+| 验证 | pytest、Node测试、前端构建，以及GitHub Actions工作流 |
+
+### 手动运行
+
+以下方式适用于开发和其他操作系统。先在项目根目录创建并激活Python虚拟环境，再安装依赖。
+
+```text
+python -m venv .venv
+```
+
+Windows PowerShell执行`.\.venv\Scripts\Activate.ps1`，macOS/Linux执行`source .venv/bin/activate`。随后运行以下命令。
+
+```text
+python -m pip install -r backend/requirements.txt -c backend/constraints.txt
+python -m pip check
+npm --prefix frontend ci
 python scripts/migrate.py
 ```
 
-新库会依次执行完整迁移链，当前 head 为 `0006_calendar`；旧库通过结构检查后增量升级。不要删除旧库或修改历史 revision；迁移失败的处理见 [数据库说明](docs/database.md)。
+在两个均已激活环境的终端中，从项目根目录分别启动后端和前端。
 
-打开两个终端，在根目录分别执行：
-
-```powershell
-# 终端一，正常模式使用真实北京时间和默认个人数据库
-$env:SGA_DEMO='0'
-$env:SGA_DATABASE_PATH=Join-Path $PWD 'backend/data/app.db'
+```text
 python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
-# 终端二
-$env:VITE_API_BASE_URL='http://127.0.0.1:8000'
+```
+
+```text
 npm --prefix frontend run dev -- --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-上述后端命令使用当前激活的 Python 项目环境，并显式选择正常模式。前端连接 8000 端口。匿名演示启动器使用 `app_env`，启动方式与固定场景时间见 [演示文档](docs/demo.md)。
+访问 <http://127.0.0.1:5173/>。前端通过同源`/api`代理访问8000端口，包含语音WebSocket。后端端口改变时，在启动前端的进程环境中设置`SGA_UI_PREVIEW_PROXY`为实际后端地址。
 
-页面：http://localhost:5173/ ，API 文档：http://127.0.0.1:8000/docs 。正常模式使用真实北京时间和 `backend/data/app.db`，启动时检查 Alembic 版本；显式升级和恢复见 [数据库说明](docs/database.md)。
+### 运行测试
 
-## 账号与个人数据
-
-打开前端的 `/register` 注册，成功后进入个人工作区；已有账号从 `/login` 登录。右下角“注销”会撤销当前服务端会话，再返回登录页。访问业务 API 需要有效会话，跨账号切换后旧页面的写入请求会要求重新进入工作区。
-
-密码使用带随机盐的 PBKDF2-SHA256 散列。登录凭证通过 HttpOnly、SameSite=Lax Cookie 传递，HTTPS 请求使用 Secure Cookie。账号表和会话散列保存在主数据库旁的 `<主库名>.accounts.db`，账号库有独立的版本标记，并参与本地启动备份。每个新账号的业务库放在 `<主库名>.users/<服务端生成ID>.db`，继续使用现有 Alembic 迁移、事务和备份流程。个人 JSON 导出、恢复只操作当前账号的业务库。
-
-升级前已有的 `backend/data/app.db` 可由本机操作者绑定到指定账号。先启动后端完成初始化，再用 `app_env` 运行以下命令，按提示输入密码：
+安装依赖后，从项目根目录执行以下PowerShell命令。后端测试在`backend`目录运行，以保持子进程的模块导入路径正确。
 
 ```powershell
-python scripts/create_account.py 用户名 --legacy
-```
-
-公共注册入口创建独立空工作区。AI Provider 配置仍由服务端的 `backend/.env` 提供。账号数据库、各个人数据库与备份均保留在本地忽略目录。
-
-本次经使用者授权上传的 `szt` 业务数据保存在 [data/szt](data/szt/README.md)。新安装可先注册账号，再通过“我的档案”导入该目录的 JSON 快照，恢复步骤见目录说明。登录密码和会话由本地账号系统管理。
-
-## 匿名演示
-
-```powershell
-& .\scripts\启动演示版.ps1
-& .\scripts\停止演示版.ps1
-# 新建另一份匿名样例，保留之前的数据库
-& .\scripts\启动演示版.ps1 -Reset -OpenBrowser
-# 从空匿名库开始，禁止真实模型请求，仅 Mock 任务拆解
-& .\scripts\启动演示版.ps1 -MockIntegration
-```
-
-脚本从已有 `app_env` 解析解释器及环境，不硬编码 Conda 安装路径。默认前端 5174、后端 8001；模拟时间为 **2026-10-14 18:00，北京时间**。新数据写到忽略的 `scripts/.runtime/`，不重置正常库或已有本地资料，不停止未知进程。详见 [演示与浏览器验证](docs/demo.md)。
-
-## 测试与审计
-
-```powershell
-New-Item -ItemType Directory -Force scripts/.local | Out-Null
-cd backend
-python -m pytest -p no:cacheprovider --basetemp=../scripts/.local/pytest
-cd ..
+New-Item -ItemType Directory -Force codex | Out-Null
+Push-Location backend
+try {
+    ..\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider --basetemp=../codex/pytest
+} finally {
+    Pop-Location
+}
 npm --prefix frontend test
 npm --prefix frontend run build
-python scripts/publication_audit.py
-python scripts/check_repository.py
 ```
 
-测试使用隔离数据库和固定时钟，不自动调用付费模型；测试产物、审计清单和演示日志不进入 Git。安装约束与 npm 锁文件不随整理升级。
+macOS/Linux可在激活的环境中进入`backend`执行`python -m pytest -q`，再回到项目根目录执行前端命令。自动测试使用隔离数据库和Mock模型。真实模型、语音及浏览器验收由维护者显式运行，相关方法见演示文档。[验收工具说明](docs/demo.md)
 
-GitHub Actions 配置在 `.github/workflows/ci.yml`，PR 和 main 更新时分别运行 Python 3.11 后端全量测试、依赖/文件引用检查，以及 Node.js 22 的 `npm ci`、前端测试和构建。工作流使用 YAML 1.2 的 JSON 子集，可用上述标准库检查命令验证语法与路径；本地通过不代表远程 Runner 已通过。CI 不使用本地 Conda、个人密钥或数据库，压力基准不进入每次 PR。
-
-手动性能基准（纯函数、固定匿名输入、无数据库/AI；每个场景独立子进程，默认110秒超时）与跨阶段 Mock 演示见 [演示文档](docs/demo.md)：
+保留`.git`的完整Git工作树还可运行下面的仓库与历史检查。
 
 ```powershell
-python scripts/scheduling_benchmark.py --repeats 3 --output scripts/.local/scheduling-benchmark.json
+.\.venv\Scripts\python.exe scripts/check_repository.py
+.\.venv\Scripts\python.exe scripts/publication_audit.py
 ```
 
-## 目录与协作
+### 目录说明
 
-```text
-backend/                 后端应用、正式测试、constraints.txt
-  app/                   API、数据模型、业务服务与运行时技能
-  alembic/               冻结迁移基线与版本文件
-  tests/                 后端回归测试
-frontend/                React 与 Vite
-  src/                   页面、组件与 v2.2 界面模块
-  tests/                 前端回归测试及 fixtures
-  codex/                 开发配置与独立界面测试入口
-scripts/                 演示、迁移、导入、审计及显式验收工具
-  .runtime/、.local/     本地运行和验证产物（忽略）
-data/szt/                经使用者授权上传的业务快照及恢复说明
-docs/                    现行架构、API、数据库、演示、协作说明
-  v2.2/                  当前版本功能、使用与代码导航
-  v2/                    V2 产品与架构基线
-  images/                V2 基线匿名界面预览
-  archive/               少量历史验收记录
-```
+| 路径 | 用途 |
+| --- | --- |
+| `backend/app/` | API、数据模型、业务服务与运行时技能 |
+| `backend/alembic/` | 数据库基线与迁移 |
+| `backend/tests/`、`frontend/tests/` | 回归测试与测试辅助组件 |
+| `frontend/src/` | 当前工作台页面、组件与样式 |
+| `scripts/` | 启动、演示、迁移、导入及审计工具 |
+| `data/szt/` | 经授权发布的业务快照 |
+| `docs/` | 当前使用、架构、API与维护说明 |
+| `codex/` | 本地开发与验收产物，已被Git忽略 |
 
-[现行架构](docs/architecture.md) · [API 契约](docs/api-contract.md) · [小组协作](docs/collaboration.md)
+`backend/app/skills/`属于运行依赖，打包源码时须保留。`.venv`、`node_modules`、数据库和日志在本机生成。
 
-[阶段 0 安全验收](docs/archive/阶段0开发基线与安全验收.md) · [阶段 1 局部重规划验收](docs/archive/阶段1局部重规划与冲突解释验收.md) · [目录整理验收](docs/archive/仓库整理验收.md)
+## 功能约定与更多文档
 
-[阶段 2 任务拆解与层级验收](docs/archive/阶段2任务拆解与层级管理验收.md)：仅支持父容器和子任务两级，每个父任务最多 20 项。建议顺序不是强制依赖；草案确认创建任务后，需另行生成并采用日程。该记录对应当时的 `0002_task_hierarchy` 与 JSON v2；当前迁移 head 为 `0006_calendar`，JSON 导出为 v6。
+- 时间按北京时间解释，数据库时间戳使用UTC。
+- 支持两级任务，子任务拆解确认后，安排日程仍需另行确认。
+- 完成或取消任务会结束关联计时，实际投入以用户反馈为准。
+- 排程使用有限搜索预算，未找到方案时可查看冲突提示并调整任务或约束。
+- 产品版本为3.0.0，数据库迁移为`0006_calendar`，JSON备份格式为v6，三者分别维护。
 
-[阶段 3 成长统计与可视化验收](docs/archive/阶段3成长统计与可视化验收.md)记录了统计接口和当时界面的验收。统计读取有效执行反馈与当前正式计划，排除父容器和已撤回反馈，按已知记录展示投入与完成情况。本阶段无数据库结构或依赖变更。
+[当前功能指南](docs/codex/v3.0.md) · [聊天模式](docs/chat-modes.md) · [系统架构](docs/architecture.md) · [API契约](docs/api-contract.md) · [小组协作](docs/collaboration.md)
 
-[阶段 4 性能与工程质量验收](docs/archive/阶段4性能与工程质量验收.md)：先测量再复用搜索中的重复评分，保留原策略、预算、候选与独立校验；新增可重复基准、CI、固定测试时钟及跨阶段匿名集成演示。
-
-SQLite、自动备份、`.env`、日志和临时截图保存在本地忽略目录。`data/szt/` 包含经使用者授权发布的业务 JSON，含个人课表与聊天记录。历史验收中的路径与结果对应当时版本，当前操作以本 README 为准。
-
-## 数据与限制
-
-“我的档案”提供完整 JSON 导出/恢复；当前导出为 v6，兼容 v1–v5 的既有校验与转换，拒绝会丢失现有新版数据的旧格式恢复，恢复会使旧候选失效。恢复前保留独立备份并停止其他写入同库的服务；不要直接覆盖运行中的 SQLite 文件。详见 [数据库与备份](docs/database.md)。
-
-当前支持本地账号和相互隔离的个人工作区。仅两级任务，建议顺序不构成依赖网络；30/100 个任务可能达到搜索预算而没有完整方案，每策略 20 秒不是整个 HTTP 请求的硬超时。AI 功能需要自行配置 Provider，手动任务、排程和统计不依赖 AI。最终 Mock、浏览器、迁移、性能及未验证范围见 [最终集成验收](docs/archive/最终集成与交付验收.md)。
-
-项目保留原小组仓库 [oliver-szr/student-growth-assistant](https://github.com/oliver-szr/student-growth-assistant) 的提交历史与作者贡献。本次未新增许可证；仓库公开不等于授予额外使用、修改或分发许可。
+项目保留原小组仓库的提交历史和作者贡献，第三方组件许可随源码保留。[原小组仓库](https://github.com/oliver-szr/student-growth-assistant)

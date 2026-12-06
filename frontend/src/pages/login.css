@@ -24,7 +24,7 @@
 }
 
 .login-brand-name {
-  font-family: var(--beauty-serif);
+  font-family: var(--app-serif);
   font-size: 25px;
   font-weight: 500;
   letter-spacing: .14em;
@@ -35,7 +35,7 @@
   padding-left: 18px;
   border-left: 1px solid var(--sga-border);
   font-size: 13px;
-  color: var(--beauty-muted);
+  color: var(--app-muted);
 }
 
 .login-workspace-link {
@@ -43,7 +43,7 @@
   align-items: center;
   gap: 6px;
   min-height: 44px;
-  color: var(--beauty-muted);
+  color: var(--app-muted);
   font-size: 13px;
   text-decoration: none;
 }
@@ -75,7 +75,7 @@
 
 .login-card h1 {
   margin: 0 0 32px;
-  font-family: var(--beauty-serif);
+  font-family: var(--app-serif);
   font-size: 30px;
   font-weight: 500;
   line-height: 1.5;
@@ -97,7 +97,7 @@
   box-shadow: none;
 }
 
-.login-field .sga-input::placeholder { color: var(--beauty-muted); }
+.login-field .sga-input::placeholder { color: var(--app-muted); }
 .login-field .sga-input:focus {
   border-color: #8ba380;
   outline: none;
@@ -119,7 +119,7 @@
   border: 0;
   border-radius: 10px;
   background: transparent;
-  color: var(--beauty-muted);
+  color: var(--app-muted);
 }
 
 .login-page .login-password-toggle:hover { background: var(--sga-muted); }
@@ -131,7 +131,7 @@
   width: fit-content;
   min-height: 28px;
   margin-top: -4px;
-  color: var(--beauty-muted);
+  color: var(--app-muted);
   font-size: 13px;
   font-weight: 400;
   cursor: pointer;
@@ -161,7 +161,7 @@
 .login-page .login-submit:hover { background: #294f40; border-color: #294f40; }
 .login-message {
   margin: -4px 0 0;
-  color: var(--beauty-muted);
+  color: var(--app-muted);
   font-size: 13px;
   line-height: 1.8;
   overflow-wrap: anywhere;
@@ -176,7 +176,7 @@
   margin: 24px 0 0;
   padding-top: 16px;
   border-top: 1px solid var(--sga-border);
-  color: var(--beauty-muted);
+  color: var(--app-muted);
   font-size: 13px;
   line-height: 1.6;
 }

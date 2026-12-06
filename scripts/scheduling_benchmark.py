@@ -1,6 +1,6 @@
 """Fixed anonymous scheduler benchmarks, isolated in deadline-limited processes.
 
-No database or AI is used. Run with app_env from the repository root. Raw output
+No database or AI is used. Run with the project Python environment from the repository root. Raw output
 defaults to ignored scripts/.local; stress cases are deliberately outside CI.
 """
 import argparse
@@ -130,7 +130,10 @@ def main():
         print(json.dumps(run_case(args.worker, args.profile), ensure_ascii=False))
         return 0
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    try:
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, stderr=subprocess.DEVNULL).strip()
+    except (OSError, subprocess.CalledProcessError):
+        revision = None
     report = dict(revision=revision, scheduler_sha256=hashlib.sha256(Path(scheduler.__file__).read_bytes()).hexdigest(),
                   python=sys.version, platform=platform.platform(), processor=platform.processor(), cpu_count=os.cpu_count(),
                   methodology="Fresh process per run; elapsed covers all strategies including preprocessing and validation. No DB/AI. Timeout is NOT a legal result. P95 omitted for small samples.",

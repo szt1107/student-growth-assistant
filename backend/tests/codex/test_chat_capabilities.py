@@ -157,6 +157,30 @@ def test_timer_chat_draft_runs_only_after_confirm_and_stop_does_not_complete(cli
     assert client.get('/api/tasks').json()[0]['status'] == 'todo'
 
 
+@pytest.mark.parametrize('active_status', ['paused', 'running'])
+def test_task_execution_prefers_legacy_active_timer_over_newer_stopped(client, test_engine, active_status):
+    from sqlalchemy.orm import Session
+    from app.models import TaskWorkSession
+    from app.routers.dashboard import task_snapshot
+
+    task = client.post('/api/tasks', json={'title': '旧计时恢复', 'duration_minutes': 60,
+        'deadline': '2026-10-16T21:00:00+08:00'}).json()
+    with Session(test_engine) as db:
+        active = TaskWorkSession(task_id=task['id'], client_action_id='legacy-active', status=active_status)
+        db.add(active); db.flush()
+        stopped = TaskWorkSession(task_id=task['id'], client_action_id='legacy-stopped', status='stopped')
+        db.add(stopped); db.commit()
+        active_id, stopped_id = active.id, stopped.id
+        dashboard_timer = task_snapshot(db)['sessions'][task['id']]
+
+    chat_timer = run_tool(client, test_engine, 'task_execution', {'id': task['id']})['timer']
+    current = client.get(f"/api/tasks/{task['id']}/work-sessions/current").json()['session']
+    assert chat_timer['id'] == dashboard_timer['id'] == current['id'] == active_id
+    assert chat_timer['status'] == active_status
+    assert client.post(f'/api/work-sessions/{active_id}/finish').status_code == 200
+    assert run_tool(client, test_engine, 'task_execution', {'id': task['id']})['timer']['id'] == stopped_id
+
+
 @pytest.mark.parametrize('message,tool,arguments', [
     ('今天先做什么比较好？', 'attention', {}),
     ('查看我的课表', 'time_rules', {}),
@@ -202,13 +226,22 @@ def test_partial_time_followup_keeps_profile_intent():
     assert ai_skills.select_skills('改成14点到16点',history).expected=='profile'
 
 
-def test_completed_task_timer_can_finish_and_release_global_timer(client,test_engine):
+def test_legacy_completed_task_timer_can_finish_and_release_global_timer(client,test_engine):
     first=client.post('/api/tasks',json={'title':'报告A','duration_minutes':60,'deadline':'2026-10-16T21:00:00+08:00'}).json()
     second=client.post('/api/tasks',json={'title':'报告B','duration_minutes':60,'deadline':'2026-10-16T21:00:00+08:00'}).json()
     start=draft(client,test_engine,'feedback',[{'op':'work_timer','task_id':first['id'],'action':'start'}],'start-a')
     assert confirm(client,start).status_code==200
     completed=draft(client,test_engine,'feedback',[{'op':'record_feedback','task_id':first['id'],'outcome':'completed','actual_minutes':60}],'complete-a')
     assert confirm(client,completed).status_code==200
+    timer=run_tool(client,test_engine,'task_execution',{'id':first['id']})['timer']
+    assert timer['status'] == 'stopped'
+    # A pre-v3 database may still contain an active timer on a terminal task.
+    from app.models import TaskWorkSession, utc_now
+    from sqlalchemy.orm import Session
+    with Session(test_engine) as db:
+        legacy = db.get(TaskWorkSession, timer['id'])
+        legacy.status = 'running'; legacy.segment_started_at = utc_now()
+        db.commit()
     timer=run_tool(client,test_engine,'task_execution',{'id':first['id']})['timer']
     finish=draft(client,test_engine,'feedback',[{'op':'work_timer','task_id':first['id'],'action':'finish','session_id':timer['id'],'expected_updated_at':timer['updated_at']}],'finish-a')
     assert confirm(client,finish).status_code==200

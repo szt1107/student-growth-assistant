@@ -9,6 +9,8 @@ from urllib.parse import unquote, urlsplit
 from datetime import datetime
 from pathlib import Path
 
+from dotenv import dotenv_values
+
 ROOT = Path(__file__).resolve().parents[1]
 LOCAL = ROOT / 'scripts' / '.local' / 'publication'
 
@@ -42,9 +44,8 @@ def main():
     secrets = []
     env = ROOT / 'backend' / '.env'
     if env.exists():
-        for match in re.finditer(r'^\s*[A-Z_]*(?:KEY|TOKEN|SECRET)\s*=\s*(.+)$', env.read_text(encoding='utf-8-sig'), re.M):
-            value = match.group(1).strip().strip('"\'')
-            if len(value) >= 12:
+        for name, value in dotenv_values(env, encoding='utf-8-sig').items():
+            if re.fullmatch(r'[A-Z_]*(?:KEY|TOKEN|SECRET)', name) and value and len(value) >= 12:
                 secrets.append(value.encode())
     findings = []
     token = re.compile(rb'(?:sk-[A-Za-z0-9_-]{24,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})')

@@ -2,6 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ApiError, confirmPlan, createCandidatePlan, getConfirmedPlan, getPlan, getTasks, createTask, readableDetail,ensureConversationRuntime } from '../src/api.js'
 
+test('default HTTP and speech requests use the page origin for localhost and loopback IP', async context => {
+  const previous = globalThis.location
+  const calls = []
+  context.mock.method(globalThis, 'fetch', async url => {
+    calls.push(url)
+    return new Response('[]')
+  })
+  const { speechRealtimeUrl } = await import('../src/api.js')
+  try {
+    globalThis.location = { origin: 'http://localhost:5187' }
+    await getTasks()
+    assert.equal(calls.pop(), 'http://localhost:5187/api/tasks')
+    assert.equal(speechRealtimeUrl(), 'ws://localhost:5187/api/speech/realtime')
+    globalThis.location = { origin: 'https://127.0.0.1:5175' }
+    await getTasks()
+    assert.equal(calls.pop(), 'https://127.0.0.1:5175/api/tasks')
+    assert.equal(speechRealtimeUrl(), 'wss://127.0.0.1:5175/api/speech/realtime')
+  } finally {
+    if (previous === undefined) delete globalThis.location
+    else globalThis.location = previous
+  }
+})
+
 test('old backend is detected by read-only health before an AI message can be sent',async context=>{
   const calls=[]
   context.mock.method(globalThis,'fetch',async(url,options)=>{calls.push({url,options});return new Response(JSON.stringify({status:'ok'}))})
